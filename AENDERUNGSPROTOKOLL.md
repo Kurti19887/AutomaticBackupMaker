@@ -1,4 +1,13 @@
-﻿## Version 5.5.50.0 – Footer-Hinweiszeilen vollständig entfernt (28.11.2026)
+﻿﻿## Version 5.5.51.0 – Sichtbarer Git-Synchronisationstest (28.11.2026)
+
+- Untertitel der Hauptmaske um den sichtbaren Hinweis „GIT-SYNC TEST“ ergänzt.
+- Dient ausschließlich als einfacher Funktionstest für Commit, Push und Pull zwischen Entwicklungs-PC und Arbeitslaptop.
+- Keine Backup-, Update-, Kamera- oder Konfigurationslogik geändert.
+- AssemblyVersion und AssemblyFileVersion auf 5.5.51.0 erhöht.
+- Geänderte Dateien: Form1.vb, My Project/AssemblyInfo.vb, AENDERUNGSPROTOKOLL.md.
+- Prüfstatus: Quelltext-/Versionsprüfung durchgeführt; Windows-Build und visueller Laufzeittest offen.
+
+## Version 5.5.50.0 – Footer-Hinweiszeilen vollständig entfernt (28.11.2026)
 
 - Beide wiederkehrenden Hinweiszeilen „Manage your backup projects…“ aus der Hauptmaske entfernt.
 - DashboardFooter und ProjectsFooter samt Erzeugung, Layoutpositionierung und Sichtbarkeitslogik entfernt.
