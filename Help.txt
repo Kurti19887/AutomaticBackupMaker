@@ -1,0 +1,156 @@
+Automatic Backup Maker
+
+Bedienungsanleitung
+
+1. Allgemeines
+
+Der Automatic Backup Maker sichert SPS-Projekte, Dateien und Verzeichnisse automatisch.
+
+Das Programm läuft im Hintergrund und ist über das Windows-Tray-Symbol erreichbar.
+
+Maximal 10 Sicherungseinträge sind möglich.
+
+2. Sicherungsarten
+
+ZIP
+
+Sichert den Ordner einer SPS-Projektdatei.
+
+Prüft den Änderungszeitpunkt.
+
+Erstellt ein ZIP mit Zeitstempel.
+
+Prüft das ZIP auf Lesbarkeit.
+
+ZIP_FOLDER
+
+Überwacht komplette Verzeichnisse.
+
+Erkennt Änderungen am Dateiinhalt anhand von Dateigröße und Zeitstempel sowie Dateinamen.
+
+Erstellt ein ZIP des gesamten Ordners.
+
+Prüft den Zustand nach der Sicherung.
+
+COPY
+
+Überwacht einzelne Dateien.
+
+Kopiert geänderte Dateien automatisch.
+
+Ergänzt den Dateinamen um einen Zeitstempel.
+
+WATCH
+
+Überwacht Ordner auf CSV-/TXT-Dateien.
+
+Kopiert neue und geänderte Dateien.
+
+Überschreibt gleichnamige Zieldateien.
+
+Arbeitet unabhängig vom Prüfintervall.
+
+3. Projekte einrichten
+
+Neue Zeile hinzufügen.
+
+Projektname eingeben.
+
+Quellpfad auswählen.
+
+Sicherungsordner auswählen.
+
+Sicherungsmodus einstellen.
+
+Mit Save speichern.
+
+Zum Löschen eine Zeile markieren und den Löschvorgang bestätigen.
+
+4. Automatische Überwachung
+
+ZIP, ZIP_FOLDER und COPY werden im eingestellten Intervall geprüft.
+
+WATCH reagiert auf Dateiänderungen.
+
+Nach einem Programmneustart werden alle gespeicherten WATCH-Einträge automatisch gestartet.
+
+Eine zusätzliche Kontrolle prüft alle 60 Sekunden, ob erreichbare WATCH-Ordner überwacht werden.
+
+Fehlende Überwachungen werden automatisch nachgestartet.
+
+5. Updates
+
+Die Updatefunktion ermöglicht die Installation einer neueren Programmversion.
+
+Während eines Updates werden automatische Sicherungen angehalten.
+
+Nach erfolgreichem Update startet das Programm neu und aktiviert die Überwachung.
+
+Verpasste WATCH-Dateien werden anhand vorhandener Dateien auf fehlende oder veraltete Sicherungen geprüft.
+
+6. Wiederherstellung
+
+Gespeicherte Sicherungen können über die Restore-Funktion zurückgespielt werden.
+
+Währenddessen wird die automatische Überwachung angehalten.
+
+Zusätzliche Sicherheitskopien befinden sich im Ordner:
+
+Restore_Sicherungen
+
+Vor einer Wiederherstellung sollten betroffene SPS-Projekte geschlossen werden.
+
+7. Einstellungen
+
+Folgende Einstellungen sind verfügbar:
+
+Maschinenname und Passwort
+
+Prüfintervall
+
+Windows-Autostart
+
+Sicherungsordner
+
+WATCH-Wartezeit
+
+E-Mail-Einstellungen
+
+Updatepfad
+
+8. Programmdateien
+
+Daten.csv – Sicherungsprojekte
+
+settings.csv – Programmeinstellungen
+
+Help.txt – Bedienungsanleitung
+
+Logs – Ereignisprotokolle
+
+Restore_Sicherungen – Sicherheitskopien
+
+9. E-Mail-Berichte
+
+Die Berichtsfunktion ist für tägliche Informationen über Sicherungen und Fehler vorgesehen.
+
+Der Versand erfordert eine funktionierende SMTP-Konfiguration und eine aktive Versandfunktion.
+
+10. Wichtige Hinweise
+
+Das Programm muss ausgeführt werden.
+
+Quell- und Zielordner müssen erreichbar sein.
+
+Nach Änderungen immer Save drücken.
+
+Regelmäßig Sicherungen kontrollieren.
+
+Bei Fehlern die Logdateien prüfen.
+
+WATCH kann während Netzwerkunterbrechungen Ereignisse verpassen.
+
+Die 60-Sekunden-Kontrolle erkennt nicht alle internen Watcher-Fehler.
+
+Automatic Backup Maker
+Bedienungsanleitung – Oktober 2026

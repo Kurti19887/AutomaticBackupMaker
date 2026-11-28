@@ -1,0 +1,11 @@
+NTP Deutschland Fix - Windows 7 / .NET Framework 4.7.2
+
+1. NtpClockService_Fix.vb in NtpClockService.vb umbenennen und vorhandene Datei ersetzen.
+2. Projekt neu erstellen und auf Embedded-PC testen.
+3. Zuerst Modus Nur pruefen verwenden; dann Automatisch korrigieren.
+4. Die Nachpruefung muss KORREKTUR ERFOLGREICH melden.
+5. Bei Fehlern Ausgabe mit Zeitzoneneinstellung und UTC-Offset notieren.
+
+Aenderungen: tzutil /g erkennt _dstoff, prueft UTC-Offset Deutschland, setzt Zeitzone inkl. Sommerzeit bei Bedarf, korrigiert UTC-Systemzeit und prueft danach erneut.
+
+Hinweis: Fuer tzutil /s und SetSystemTime koennen erhoehte Berechtigungen erforderlich sein. Nicht auf Windows getestet.
