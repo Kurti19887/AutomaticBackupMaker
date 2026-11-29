@@ -1,4 +1,14 @@
-﻿## Version 5.5.56.0 – Release-Build veröffentlicht Setup direkt auf dem Update-Server (29.11.2026)
+﻿## Version 5.5.57.0 – Sichtbarer Update-Test fuer den Server-Updateablauf (29.11.2026)
+
+- Hauptfenster-Untertitel um den eindeutig sichtbaren Hinweis „UPDATE-TEST 5.5.57.0“ erweitert.
+- Die Aenderung dient ausschliesslich dazu, das Update auf dem bereits installierten Arbeits-PC sichtbar zu verifizieren.
+- Einheitliche AutomaticBackupMaker_Setup.exe fuer Erstinstallation und Updates sowie die direkte Release-Ausgabe auf den Update-Server bleiben unveraendert.
+- Keine Aenderungen an ZIP-, COPY-, WATCH-, Wiederherstellungs-, Mail-, TwinCAT-/Kamera- oder Passwortfunktionen.
+- AssemblyVersion und AssemblyFileVersion der Anwendung und des Setup-Builders auf 5.5.57.0 erhoeht.
+- Geaenderte Dateien: Form1.vb, My Project/AssemblyInfo.vb, AutomaticBackupMaker.SetupBuilder/My Project/AssemblyInfo.vb, AENDERUNGSPROTOKOLL.md.
+- Pruefstatus: Quelltext-, Versions- und XML-Pruefung; Windows-Build und echter Server-Update-Laufzeittest noch offen.
+
+## Version 5.5.56.0 – Release-Build veröffentlicht Setup direkt auf dem Update-Server (29.11.2026)
 
 - Debug / Any CPU erzeugt die einheitliche AutomaticBackupMaker_Setup.exe weiterhin lokal unter bin\Debug\Installer.
 - Release / Any CPU erzeugt AutomaticBackupMaker_Setup.exe direkt im bestehenden Update-Serverordner X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker.

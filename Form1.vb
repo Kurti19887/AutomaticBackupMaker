@@ -2865,7 +2865,7 @@ Public Class Form1
             .AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft
         }
         dashboardSubtitle = New Label With {
-            .Name = "DashboardSubtitle", .Text = "BACKUP MANAGEMENT SYSTEM",
+            .Name = "DashboardSubtitle", .Text = "BACKUP MANAGEMENT SYSTEM  |  UPDATE-TEST 5.5.57.0",
             .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold),
             .ForeColor = Color.FromArgb(190, 207, 224), .BackColor = Color.Transparent,
             .AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft
