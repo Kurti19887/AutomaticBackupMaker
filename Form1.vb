@@ -2470,7 +2470,7 @@ Public Class Form1
         If ButtonLogout IsNot Nothing Then ButtonLogout.Visible = False
 
         If showWindow Then
-            Me.ShowInTaskbar = True
+            Me.ShowInTaskbar = False
             Me.WindowState = FormWindowState.Normal
             Me.Show()
             Me.Activate()
@@ -2517,7 +2517,7 @@ Public Class Form1
             ' Danach die Hauptmaske sicher in den Vordergrund holen und fokussieren.
             Await Task.Delay(1500)
             If Not Me.IsDisposed AndAlso PasswordProtectionEnabled() AndAlso Not accessGranted Then
-                Me.ShowInTaskbar = True
+                Me.ShowInTaskbar = False
                 Me.WindowState = FormWindowState.Normal
                 Me.Show()
                 Me.Activate()
@@ -2865,7 +2865,7 @@ Public Class Form1
             .AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft
         }
         dashboardSubtitle = New Label With {
-            .Name = "DashboardSubtitle", .Text = "BACKUP MANAGEMENT SYSTEM  |  UPDATE-TEST 5.5.57.0",
+            .Name = "DashboardSubtitle", .Text = "BACKUP MANAGEMENT SYSTEM  |  VERSION " & ErmittleProgrammVersion().ToString(),
             .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold),
             .ForeColor = Color.FromArgb(190, 207, 224), .BackColor = Color.Transparent,
             .AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft
@@ -3827,7 +3827,7 @@ Public Class Form1
             ' unter der Dashboard-Oberflaeche sichtbar wird.
             HideProjectAdministration(False)
             Me.Opacity = 1
-            Me.ShowInTaskbar = True
+            Me.ShowInTaskbar = False
             If Me.WindowState = FormWindowState.Minimized Then Me.WindowState = FormWindowState.Normal
             If Not Me.Visible Then Me.Show()
             Me.WindowState = FormWindowState.Normal
@@ -3874,7 +3874,7 @@ Public Class Form1
             Application.Exit()
         Else
             Me.Opacity = 1
-            Me.ShowInTaskbar = True
+            Me.ShowInTaskbar = False
             Me.Show()
             Me.WindowState = FormWindowState.Normal
             If PasswordProtectionEnabled() Then

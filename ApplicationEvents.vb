@@ -15,7 +15,7 @@ Namespace My
 
             ' Show the already running application, which starts transparent in the tray.
             frm.Opacity = 1
-            frm.ShowInTaskbar = True
+            frm.ShowInTaskbar = False
             frm.Show()
             frm.WindowState = FormWindowState.Normal
 

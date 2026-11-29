@@ -1,4 +1,15 @@
-﻿## Version 5.5.57.0 – Sichtbarer Update-Test fuer den Server-Updateablauf (29.11.2026)
+﻿## Version 5.5.58.0 – Tray-only Hauptfenster und Versionsanzeige (29.11.2026)
+
+- Hauptfenster bleibt dauerhaft aus der Windows-Taskleiste ausgeblendet, auch wenn es über „Show“, bei einer erneuten Programminstanz oder zur Passworteingabe geöffnet wird.
+- Tray-Symbol bleibt der zentrale Zugriffspunkt; Anzeigen, Minimieren und Passwortdialoge erzeugen keinen Taskleisteneintrag.
+- Hauptmasken-Untertitel zeigt wieder „BACKUP MANAGEMENT SYSTEM“ und ergänzt dynamisch die tatsächliche Assembly-Version.
+- Temporärer Zusatz „UPDATE-TEST 5.5.57.0“ entfernt.
+- Keine Änderungen an ZIP-, COPY-, WATCH-, Wiederherstellungs-, Mail-, TwinCAT-/Kamera- oder Setup-/Updatefunktionen.
+- AssemblyVersion und AssemblyFileVersion der Anwendung und des Setup-Builders auf 5.5.58.0 erhöht.
+- Geänderte Dateien: Form1.vb, ApplicationEvents.vb, beide AssemblyInfo.vb-Dateien, AENDERUNGSPROTOKOLL.md.
+- Prüfstatus: Quelltext-, Versions- und XML-Prüfung; Windows-Build und Tray-Laufzeittest noch offen.
+
+## Version 5.5.57.0 – Sichtbarer Update-Test fuer den Server-Updateablauf (29.11.2026)
 
 - Hauptfenster-Untertitel um den eindeutig sichtbaren Hinweis „UPDATE-TEST 5.5.57.0“ erweitert.
 - Die Aenderung dient ausschliesslich dazu, das Update auf dem bereits installierten Arbeits-PC sichtbar zu verifizieren.
