@@ -133,7 +133,11 @@
     </Compile>
     <Compile Include="NtpClockService.vb" />
     <Compile Include="PlcChangeIntelligence.vb" />
+    <Compile Include="PlcChangeHistory.vb" />
     <Compile Include="PlcDailyMailReport.vb" />
+    <Compile Include="FrmPlcChangeHistory.vb">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="FrmPlcChangeIntelligence.vb">
       <SubType>Form</SubType>
     </Compile>

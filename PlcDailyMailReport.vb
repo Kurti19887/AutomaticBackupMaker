@@ -1,4 +1,3 @@
-Imports System.Globalization
 Imports System.IO
 Imports System.Linq
 
@@ -24,9 +23,7 @@ Friend NotInheritable Class PlcDailyMailReport
             GroupBy(Function(item) item.ProjectName & ChrW(0) & item.SourcePath, StringComparer.OrdinalIgnoreCase)
 
         For Each project In snapshots
-            Dim ordered = project.OrderBy(Function(item) item.CreatedAt.ToUniversalTime()).
-                ThenBy(Function(item) ArchiveSequence(item.BackupPath)).
-                ThenBy(Function(item) item.BackupPath, StringComparer.OrdinalIgnoreCase).ToList()
+            Dim ordered = PlcChangeIntelligence.OrderSnapshots(project).ToList()
             Dim inPeriod = ordered.Where(Function(item) item.CreatedAt.ToUniversalTime() > startUtc AndAlso
                                                          item.CreatedAt.ToUniversalTime() <= endUtc).ToList()
             If inPeriod.Count = 0 Then Continue For
@@ -38,10 +35,10 @@ Friend NotInheritable Class PlcDailyMailReport
             Dim periodComparison As PlcChangeComparison = Nothing
 
             For Each current As PlcChangeSnapshot In inPeriod
-                Dim comparison As PlcChangeComparison = CompareBackup(previous, current)
+                Dim comparison As PlcChangeComparison = PlcChangeIntelligence.TryCompareSnapshots(previous, current)
                 backupComparisons.Add(current.BackupPath, New PlcDailyMailEntry(current, previous, comparison, 1, False))
                 If current Is latest Then
-                    periodComparison = If(previous Is periodReference, comparison, CompareBackup(periodReference, current))
+                    periodComparison = If(previous Is periodReference, comparison, PlcChangeIntelligence.TryCompareSnapshots(periodReference, current))
                 End If
                 previous = current
             Next
@@ -50,30 +47,6 @@ Friend NotInheritable Class PlcDailyMailReport
         Return New PlcDailyMailReport(startUtc, endUtc, entries, backupComparisons)
     End Function
 
-    Private Shared Function CompareBackup(previous As PlcChangeSnapshot, current As PlcChangeSnapshot) As PlcChangeComparison
-        If previous Is Nothing Then Return Nothing
-        Try
-            Return PlcChangeIntelligence.CompareSnapshots(previous, current)
-        Catch ex As IOException
-        Catch ex As InvalidDataException
-        Catch ex As UnauthorizedAccessException
-        End Try
-        Return Nothing
-    End Function
-
-    Private Shared Function ArchiveSequence(backupPath As String) As Integer
-        ' Backup names carry an increasing suffix when several backups share a timestamp.
-        Dim name As String = Path.GetFileNameWithoutExtension(backupPath)
-        Dim separator As Integer = name.LastIndexOf("_"c)
-        If separator <= 0 Then Return 0
-        Dim stem As String = name.Substring(0, separator)
-        Dim timestamp As DateTime
-        Dim sequence As Integer
-        If stem.Length >= 15 AndAlso
-           DateTime.TryParseExact(stem.Substring(stem.Length - 15), "yyyyMMdd_HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, timestamp) AndAlso
-           Integer.TryParse(name.Substring(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, sequence) Then Return sequence
-        Return 0
-    End Function
 End Class
 
 Friend NotInheritable Class PlcDailyMailEntry

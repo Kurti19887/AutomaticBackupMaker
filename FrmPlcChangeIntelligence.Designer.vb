@@ -13,6 +13,7 @@ Partial Public Class FrmPlcChangeIntelligence
     Private cmbCurrent As ComboBox
     Private btnCompare As Button
     Private btnRefresh As Button
+    Private btnHistory As Button
     Private lblStatus As Label
     Private gridChanges As DataGridView
     Private lblDetails As Label
@@ -75,11 +76,19 @@ Partial Public Class FrmPlcChangeIntelligence
         Me.btnRefresh.Location = New Point(22, 268)
         Me.btnRefresh.Size = New Size(132, 30)
 
+        Me.btnHistory = New Button()
+        Me.btnHistory.Name = "ButtonHistory"
+        Me.btnHistory.Text = "ÄNDERUNGSHISTORIE"
+        Me.btnHistory.Location = New Point(916, 268)
+        Me.btnHistory.Size = New Size(178, 30)
+        Me.btnHistory.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        Me.btnHistory.Enabled = False
+
         Me.lblStatus = New Label()
         Me.lblStatus.Name = "LabelStatus"
         Me.lblStatus.Text = "Lade Sicherungshistorie ..."
         Me.lblStatus.Location = New Point(170, 269)
-        Me.lblStatus.Size = New Size(920, 28)
+        Me.lblStatus.Size = New Size(730, 28)
         Me.lblStatus.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
         Me.lblStatus.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
         Me.lblStatus.TextAlign = ContentAlignment.MiddleLeft
@@ -145,6 +154,7 @@ Partial Public Class FrmPlcChangeIntelligence
         Me.Controls.Add(cmbCurrent)
         Me.Controls.Add(btnCompare)
         Me.Controls.Add(btnRefresh)
+        Me.Controls.Add(btnHistory)
         Me.Controls.Add(lblStatus)
         Me.Controls.Add(gridChanges)
         Me.Controls.Add(lblDetails)

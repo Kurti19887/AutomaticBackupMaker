@@ -1,4 +1,15 @@
-﻿## Version 5.5.70.0 – PLC-Änderungen je ZIP-Sicherung in der Daily Mail (29.11.2026)
+﻿## Version 5.5.72.0 – Durchsuchbare PLC-Änderungshistorie (29.11.2026)
+
+- PLC Change Intelligence zeigt die erkannten Änderungen an Bausteinen, Aktionen, Variablen und Strukturen für das ausgewählte Projekt. Die neuesten Sicherungen stehen oben.
+- Die Historie vergleicht aufeinanderfolgende ZIPs derselben Quelle. Später rückgängig gemachte Änderungen bleiben sichtbar.
+- Ein Doppelklick öffnet die beiden zugehörigen Sicherungen und wählt die betroffene Datei. Bei Bausteinen, Aktionen und Strukturen mit lesbarem Quelltext öffnet sich der Vorher-/Nachher-Vergleich.
+
+## Version 5.5.71.0 – Kumulatives Update für PLC-Vergleich und Daily Mail (29.11.2026)
+
+- Das gemeinsame Update enthält die Ressourcenzuordnung im TPY-Vergleich aus 5.5.69.0 und den Vergleich je ZIP in der Daily Mail aus 5.5.70.0.
+- Die Dateien zum Ersetzen enthalten beide Änderungen und können ab Version 5.5.68.0 verwendet werden.
+
+## Version 5.5.70.0 – PLC-Änderungen je ZIP-Sicherung in der Daily Mail (29.11.2026)
 
 - Unter jeder PLC-Sicherung im Berichtszeitraum steht der Vergleich mit der unmittelbar vorherigen ZIP desselben Projekts und Quellpfads.
 - Die erste ZIP im Zeitraum verwendet bei vorhandener Historie den letzten Stand vor dem Zeitraum. Ohne früheren Stand wird die ZIP als erste PLC-Sicherung angezeigt.

@@ -38,6 +38,8 @@ Partial Public Class FrmPlcChangeIntelligence
         AddHandler btnCompare.Click, AddressOf CompareButton_Click
         StyleActionButton(btnRefresh, False)
         AddHandler btnRefresh.Click, AddressOf RefreshButton_Click
+        StyleActionButton(btnHistory, False)
+        AddHandler btnHistory.Click, AddressOf HistoryButton_Click
         StyleActionButton(btnShow, False)
         AddHandler btnShow.Click, AddressOf ShowBlockButton_Click
         gridChanges.ColumnHeadersDefaultCellStyle.BackColor = IndustrialTheme.Navy
@@ -65,6 +67,7 @@ Partial Public Class FrmPlcChangeIntelligence
         lblCurrent.Text = Localize("AKTUELLE / ZU VERGLEICHENDE SICHERUNG", "CURRENT / COMPARISON BACKUP")
         btnCompare.Text = Localize("VERGLEICH STARTEN", "START COMPARISON")
         btnRefresh.Text = Localize("AKTUALISIEREN", "REFRESH")
+        btnHistory.Text = Localize("ÄNDERUNGSHISTORIE", "CHANGE HISTORY")
         lblDetails.Text = Localize("DETAILS / VARIABLEN- UND CODEVERGLEICH", "DETAILS / VARIABLE AND CODE COMPARISON")
         btnShow.AccessibleName = Localize("Bausteinstände anzeigen", "Show block versions")
         Controls("SecondaryNavigation").Controls("SecondaryBackButton").Text = Localize("ZURÜCK ZUR ÜBERSICHT", "BACK TO OVERVIEW")
@@ -167,6 +170,7 @@ Partial Public Class FrmPlcChangeIntelligence
     End Sub
 
     Private Sub ProjectSelection_Changed(sender As Object, e As EventArgs)
+        btnHistory.Enabled = cmbProject.SelectedItem IsNot Nothing
         If cmbProject.SelectedItem Is Nothing Then Return
         Dim projectName As String = Convert.ToString(cmbProject.SelectedItem)
         Dim projectSnapshots As List(Of PlcChangeSnapshot) = _snapshots.
@@ -212,6 +216,32 @@ Partial Public Class FrmPlcChangeIntelligence
             MessageBox.Show(Me, Localize("Der Vergleich konnte nicht durchgeführt werden.", "The comparison could not be completed.") & Environment.NewLine & ex.Message,
                             "PLC Change Intelligence", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
+    End Sub
+
+    Private Sub HistoryButton_Click(sender As Object, e As EventArgs)
+        Dim projectName As String = Convert.ToString(cmbProject.SelectedItem)
+        If String.IsNullOrWhiteSpace(projectName) Then Return
+        Dim projectSnapshots As List(Of PlcChangeSnapshot) = _snapshots.
+            Where(Function(item) String.Equals(item.ProjectName, projectName, StringComparison.OrdinalIgnoreCase)).ToList()
+        Using history As New FrmPlcChangeHistory(projectName, projectSnapshots, _english, ClientSize)
+            If history.ShowDialog(Me) <> DialogResult.OK Then Return
+            Dim finding As PlcHistoryFinding = history.SelectedFinding
+            Try
+                Dim comparison As PlcChangeComparison = PlcChangeIntelligence.CompareSnapshots(finding.Previous, finding.Current)
+                Dim file As PlcChangeEntry = comparison.Changes.FirstOrDefault(
+                    Function(item) String.Equals(item.RelativePath, finding.RelativePath, StringComparison.OrdinalIgnoreCase))
+                SelectSnapshot(cmbPrevious, finding.Previous.BackupPath)
+                SelectSnapshot(cmbCurrent, finding.Current.BackupPath)
+                RenderComparison(comparison, file)
+                If file Is Nothing OrElse file.ProBlocks Is Nothing Then Return
+                Dim block As PlcProBlockComparison = file.ProBlocks.FirstOrDefault(
+                    Function(item) String.Equals(item.BlockName, finding.Change.Name, StringComparison.OrdinalIgnoreCase))
+                If block IsNot Nothing Then ShowBlockComparison(file, block)
+            Catch ex As Exception
+                MessageBox.Show(Me, Localize("Der Vergleich konnte nicht durchgeführt werden.", "The comparison could not be completed.") & Environment.NewLine & ex.Message,
+                                "PLC Change Intelligence", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+        End Using
     End Sub
 
     Private Sub RefreshButton_Click(sender As Object, e As EventArgs)
@@ -336,7 +366,10 @@ Partial Public Class FrmPlcChangeIntelligence
         If gridChanges.SelectedRows.Count = 0 OrElse _currentComparison Is Nothing Then Return
         Dim change As PlcChangeEntry = TryCast(gridChanges.SelectedRows(0).Tag, PlcChangeEntry)
         If change Is Nothing OrElse change.ProBlocks Is Nothing OrElse change.ProBlocks.Count = 0 Then Return
+        ShowBlockComparison(change)
+    End Sub
 
+    Private Sub ShowBlockComparison(change As PlcChangeEntry, Optional selectedBlock As PlcProBlockComparison = Nothing)
         Dim pageTitle As String = Localize("Bausteinvergleich", "Block comparison")
         Dim comparisonSize As New Size(1150, 650)
         Using codeFont As New Font("Consolas", 9.0F),
@@ -424,7 +457,7 @@ Partial Public Class FrmPlcChangeIntelligence
                     SetBlockSource(before, block.PreviousSource, block.PreviousHighlights, Color.MistyRose, Math.Max(0, If(previousChange >= 0, previousChange, currentChange)))
                     SetBlockSource(after, block.CurrentSource, block.CurrentHighlights, Color.Honeydew, Math.Max(0, If(currentChange >= 0, currentChange, previousChange)))
                 End Sub
-            AddHandler dialog.Shown, Sub() blocks.SelectedIndex = 0
+            AddHandler dialog.Shown, Sub() blocks.SelectedIndex = If(selectedBlock Is Nothing, 0, blocks.Items.IndexOf(selectedBlock))
             dialog.ShowDialog(Me)
         End Using
     End Sub

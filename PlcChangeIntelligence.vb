@@ -1,3 +1,4 @@
+Imports System.Globalization
 Imports System.IO
 Imports System.IO.Compression
 Imports System.Linq
@@ -20,6 +21,14 @@ Public NotInheritable Class PlcChangeIntelligence
         RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
     Private Shared ReadOnly ProVariableDeclaration As New Regex(
         "^([A-Za-z_][A-Za-z0-9_]*)\s*(?:AT\s+[^:]+)?\s*:\s*[^=;\s][^;]*;\s*(?:\(\*.*\*\)\s*)?$",
+        RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+    Private Shared ReadOnly ProResourceCommentsAndLiterals As New Regex(
+        "\(\*(?>[^*(]+|\((?!\*)|\*(?!\))|\(\*(?<depth>)|\*\)(?<-depth>))*(?(depth)(?!))\*\)|//[^\r\n]*|'(?:\$[\s\S]|[^'$])*'|""(?:\$[\s\S]|[^""$])*""",
+        RegexOptions.CultureInvariant)
+    Private Shared ReadOnly ProGlobalDeclaration As New Regex(
+        "^\s*VAR_GLOBAL\b(?<declarations>[\s\S]*?)\bEND_VAR\b", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+    Private Shared ReadOnly ProGlobalVariable As New Regex(
+        "(?:\A|;)\s*(?:(?:CONSTANT|PERSISTENT|RETAIN)\s+)*(?<names>[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*(?:AT\s+[^:;]+)?\s*:(?!=)",
         RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
 
     Private Sub New()
@@ -141,6 +150,34 @@ Public NotInheritable Class PlcChangeIntelligence
         Next
 
         Return result.OrderByDescending(Function(item) item.CreatedAt).ToList()
+    End Function
+
+    Friend Shared Function OrderSnapshots(snapshots As IEnumerable(Of PlcChangeSnapshot)) As IOrderedEnumerable(Of PlcChangeSnapshot)
+        Return snapshots.OrderBy(Function(item) item.CreatedAt.ToUniversalTime()).
+            ThenBy(Function(item) ArchiveSequence(item.BackupPath)).
+            ThenBy(Function(item) item.BackupPath, StringComparer.OrdinalIgnoreCase)
+    End Function
+
+    Private Shared Function ArchiveSequence(backupPath As String) As Integer
+        Dim name As String = Path.GetFileNameWithoutExtension(backupPath)
+        Dim separator As Integer = name.LastIndexOf("_"c)
+        If separator < 15 Then Return 0
+        Dim timestamp As DateTime
+        Dim sequence As Integer
+        If DateTime.TryParseExact(name.Substring(separator - 15, 15), "yyyyMMdd_HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, timestamp) AndAlso
+           Integer.TryParse(name.Substring(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, sequence) Then Return sequence
+        Return 0
+    End Function
+
+    Friend Shared Function TryCompareSnapshots(previous As PlcChangeSnapshot, current As PlcChangeSnapshot) As PlcChangeComparison
+        If previous Is Nothing Then Return Nothing
+        Try
+            Return CompareSnapshots(previous, current)
+        Catch ex As IOException
+        Catch ex As InvalidDataException
+        Catch ex As UnauthorizedAccessException
+        End Try
+        Return Nothing
     End Function
 
     Public Shared Function CompareSnapshots(previousSnapshot As PlcChangeSnapshot,
@@ -305,6 +342,7 @@ Public NotInheritable Class PlcChangeIntelligence
         Dim newLines = ReadProCodeLines(newZipPath, relativePath)
         If oldLines.Count = 0 OrElse newLines.Count = 0 Then Return Nothing
 
+        Dim newBlocks As New PlcTextBuilder()
         Dim body As New PlcTextBuilder()
         Dim changedBlocks As New List(Of String)()
         Dim displayed As Integer = 0
@@ -358,7 +396,8 @@ Public NotInheritable Class PlcChangeIntelligence
                     .CurrentHighlights = New List(Of String)()
                 })
                 If displayed < MaximumStructuredDiffLines Then
-                    body.AppendLine()
+                    Dim isNewBlock As Boolean = Not isAction AndAlso Not isStructure
+                    If Not isNewBlock Then body.AppendLine()
                     If isAction Then
                         If previousSource Is Nothing Then
                             body.AppendLine("+ Aktion hinzugefügt: " & blockName, "+ Action added: " & blockName)
@@ -366,7 +405,7 @@ Public NotInheritable Class PlcChangeIntelligence
                             body.AppendLine("- Aktion entfernt: " & blockName, "- Action removed: " & blockName)
                         End If
                     ElseIf Not isStructure Then
-                        body.AppendLine("+ Baustein hinzugefügt: " & blockName, "+ Block added: " & blockName)
+                        newBlocks.AppendLine("+ Baustein hinzugefügt: " & blockName, "+ Block added: " & blockName)
                     ElseIf previousSource Is Nothing Then
                         body.AppendLine("+ Struktur hinzugefügt: " & blockName, "+ Structure added: " & blockName)
                     Else
@@ -486,6 +525,12 @@ Public NotInheritable Class PlcChangeIntelligence
         Dim builder As New PlcTextBuilder()
         builder.AppendLine(german, english)
         builder.AppendLine("Verglichen wurden lesbare Textblöcke der .pro-Datei.", "Readable text blocks in the .pro file were compared.")
+        Dim newBlockText As PlcDisplayText = newBlocks.ToDisplayText()
+        If newBlockText.German.Length > 0 Then
+            builder.AppendLine()
+            builder.AppendLine("Neue Bausteine", "New blocks")
+            builder.AppendText(newBlockText)
+        End If
         builder.AppendText(body.ToDisplayText())
         If truncated Then builder.AppendLine("... Anzeige auf 5000 Einträge begrenzt ...", "... Display limited to 5000 entries ...")
         Return builder.ToDisplayText()
@@ -556,17 +601,8 @@ Public NotInheritable Class PlcChangeIntelligence
 
     Private Shared Function ReadProCodeLines(zipPath As String, relativePath As String) As Dictionary(Of String, List(Of String))
         Dim result As New Dictionary(Of String, List(Of String))(StringComparer.OrdinalIgnoreCase)
-        Dim data As Byte()
-        Try
-            data = ReadArchiveEntryBytes(zipPath, relativePath)
-        Catch ex As IOException
-            Return result
-        Catch ex As InvalidDataException
-            Return result
-        Catch ex As UnauthorizedAccessException
-            Return result
-        End Try
-        If data Is Nothing OrElse data.Length < 8 OrElse Encoding.ASCII.GetString(data, 0, 8) <> "CoDeSys+" Then Return result
+        Dim data As Byte() = ReadLegacyProBytes(zipPath, relativePath)
+        If data Is Nothing Then Return result
 
         Dim textEncoding As Encoding = Encoding.GetEncoding(1252)
         Dim blockOwners As New Dictionary(Of Integer, List(Of KeyValuePair(Of Integer, String)))()
@@ -621,6 +657,79 @@ Public NotInheritable Class PlcChangeIntelligence
             AddProText(result, String.Empty, item.Value)
         Next
         Return result
+    End Function
+
+    Private Shared Function ReadLegacyProBytes(zipPath As String, relativePath As String) As Byte()
+        If zipPath Is Nothing Then Return Nothing
+        Try
+            Dim data As Byte() = ReadArchiveEntryBytes(zipPath, relativePath)
+            If data IsNot Nothing AndAlso data.Length >= 8 AndAlso Encoding.ASCII.GetString(data, 0, 8) = "CoDeSys+" Then Return data
+        Catch ex As IOException
+        Catch ex As InvalidDataException
+        Catch ex As UnauthorizedAccessException
+        End Try
+        Return Nothing
+    End Function
+
+    Private Shared Function ReadProGlobalResources(zipPath As String, tpyPath As String) As Dictionary(Of String, String)
+        Dim resources As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim data As Byte() = ReadLegacyProBytes(zipPath, Path.ChangeExtension(tpyPath, ".pro"))
+        If data Is Nothing Then Return resources
+
+        Dim textEncoding As Encoding = Encoding.GetEncoding(1252)
+        Const recordMarker As UInteger = &H20002UI
+        Const sourceHeaderLength As Integer = 45
+        Dim lastHeader As Integer = data.Length - sourceHeaderLength
+        Dim nameStart As Integer = 20
+        While nameStart < lastHeader
+            ' The name record is preceded by repeated markers. Its byte count includes
+            ' any compiled symbol data between the name and the source header.
+            If data(nameStart - 6) <> 2 OrElse BitConverter.ToUInt32(data, nameStart - 8) <> recordMarker OrElse
+               BitConverter.ToUInt32(data, nameStart - 12) <> recordMarker Then
+                nameStart += 1
+                Continue While
+            End If
+            Dim recordLength As Integer = BitConverter.ToInt32(data, nameStart - 4)
+            If recordLength <= 0 OrElse recordLength > lastHeader - nameStart Then
+                nameStart += 1
+                Continue While
+            End If
+            Dim header As Integer = nameStart + recordLength
+            Dim nameEnd As Integer = nameStart
+            While nameEnd < header AndAlso IsProIdentifierByte(data(nameEnd))
+                nameEnd += 1
+            End While
+            If nameEnd = nameStart OrElse data(nameEnd) <> 0 OrElse data(header) <> 0 OrElse data(header + 6) <> 9 OrElse
+               BitConverter.ToUInt32(data, header + 25) <> recordMarker OrElse BitConverter.ToUInt32(data, header + 37) <> recordMarker Then
+                nameStart += 1
+                Continue While
+            End If
+            Dim sourceStart As Integer = header + sourceHeaderLength
+            Dim sourceLength As Integer = BitConverter.ToInt32(data, sourceStart - 4)
+            If sourceLength < 8 OrElse sourceLength > data.Length - sourceStart OrElse Not IsProTextBlock(data, sourceStart, sourceLength) Then
+                nameStart += 1
+                Continue While
+            End If
+
+            Dim source As String = textEncoding.GetString(data, sourceStart, sourceLength)
+            Dim declaration As Match = ProGlobalDeclaration.Match(ProResourceCommentsAndLiterals.Replace(source, " "))
+            If declaration.Success Then
+                Dim resource As String = textEncoding.GetString(data, nameStart, nameEnd - nameStart)
+                For Each variable As Match In ProGlobalVariable.Matches(declaration.Groups("declarations").Value)
+                    For Each name As String In variable.Groups("names").Value.Split(","c)
+                        Dim key As String = name.Trim()
+                        Dim owner As String = Nothing
+                        If Not resources.TryGetValue(key, owner) Then
+                            resources.Add(key, resource)
+                        ElseIf Not String.Equals(owner, resource, StringComparison.OrdinalIgnoreCase) Then
+                            resources(key) = String.Empty
+                        End If
+                    Next
+                Next
+            End If
+            nameStart = sourceStart + sourceLength
+        End While
+        Return resources
     End Function
 
     Private Shared Function ReadProActionTree(data As Byte(), textEncoding As Encoding,
@@ -833,6 +942,8 @@ Public NotInheritable Class PlcChangeIntelligence
         Dim added As Integer = 0
         Dim removed As Integer = 0
         Dim typeChanged As Integer = 0
+        Dim oldResources As New Lazy(Of Dictionary(Of String, String))(Function() ReadProGlobalResources(oldZipPath, relativePath))
+        Dim newResources As New Lazy(Of Dictionary(Of String, String))(Function() ReadProGlobalResources(newZipPath, relativePath))
         Dim lines As New List(Of PlcDisplayText)()
         Dim addedPrograms As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
         Dim removedPrograms As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
@@ -864,20 +975,24 @@ Public NotInheritable Class PlcChangeIntelligence
                     End If
                 End If
                 added += 1
-                reportChanges.Add(New PlcReportChange(PlcReportChangeKind.VariableAdded, name))
-                lines.Add(FormatSymbolLine("+", name, newType))
+                Dim resource As String = FindGlobalResource(name, newResources)
+                reportChanges.Add(New PlcReportChange(PlcReportChangeKind.VariableAdded, resource & name))
+                lines.Add(FormatSymbolLine("+", name, newType, resource))
             ElseIf Not inNew Then
                 removed += 1
                 Dim separator As Integer = name.IndexOf("."c)
+                Dim resource As String = FindGlobalResource(name, oldResources)
                 If separator <= 0 OrElse Not removedPrograms.Contains(name.Substring(0, separator)) Then
-                    reportChanges.Add(New PlcReportChange(PlcReportChangeKind.VariableRemoved, name))
+                    reportChanges.Add(New PlcReportChange(PlcReportChangeKind.VariableRemoved, resource & name))
                 End If
-                lines.Add(FormatSymbolLine("-", name, oldType))
+                lines.Add(FormatSymbolLine("-", name, oldType, resource))
             ElseIf Not String.Equals(oldType, newType, StringComparison.OrdinalIgnoreCase) Then
                 typeChanged += 1
-                reportChanges.Add(New PlcReportChange(PlcReportChangeKind.VariableTypeChanged, name))
-                lines.Add(FormatSymbolLine("-", name, oldType))
-                lines.Add(FormatSymbolLine("+", name, newType))
+                Dim previousResource As String = FindGlobalResource(name, oldResources)
+                Dim currentResource As String = FindGlobalResource(name, newResources)
+                reportChanges.Add(New PlcReportChange(PlcReportChangeKind.VariableTypeChanged, If(currentResource.Length = 0, previousResource, currentResource) & name))
+                lines.Add(FormatSymbolLine("-", name, oldType, previousResource))
+                lines.Add(FormatSymbolLine("+", name, newType, currentResource))
             End If
         Next
 
@@ -915,10 +1030,22 @@ Public NotInheritable Class PlcChangeIntelligence
                                   If(count = 1, "1 new block", count.ToString() & " new blocks"))
     End Function
 
-    Private Shared Function FormatSymbolLine(prefix As String, name As String, symbolType As String) As PlcDisplayText
+    Private Shared Function FindGlobalResource(name As String, resources As Lazy(Of Dictionary(Of String, String))) As String
+        If Not name.StartsWith(".", StringComparison.Ordinal) Then Return String.Empty
+        ' The TPY name may address a member or an element of the global variable.
+        Dim rootEnd As Integer = name.IndexOfAny(New Char() {"."c, "["c}, 1)
+        If rootEnd < 0 Then rootEnd = name.Length
+        Dim resource As String = Nothing
+        resources.Value.TryGetValue(name.Substring(1, rootEnd - 1), resource)
+        Return If(resource, String.Empty)
+    End Function
+
+    Private Shared Function FormatSymbolLine(prefix As String, name As String, symbolType As String, resource As String) As PlcDisplayText
         Dim label As String = prefix & " " & name & " : "
-        Return New PlcDisplayText(label & If(symbolType.Length = 0, "Typ unbekannt", symbolType),
-                                  label & If(symbolType.Length = 0, "unknown type", symbolType))
+        Dim germanResource As String = If(resource.Length = 0, String.Empty, "  [Ressource: " & resource & "]")
+        Dim englishResource As String = If(resource.Length = 0, String.Empty, "  [Resource: " & resource & "]")
+        Return New PlcDisplayText(label & If(symbolType.Length = 0, "Typ unbekannt", symbolType) & germanResource,
+                                  label & If(symbolType.Length = 0, "unknown type", symbolType) & englishResource)
     End Function
 
     Private Shared Function ReadTpySymbols(zipPath As String, relativePath As String, ByRef programs As HashSet(Of String)) As Dictionary(Of String, String)
@@ -1275,6 +1402,35 @@ Friend NotInheritable Class PlcReportChange
         Me.Kind = kind
         Me.Name = name
     End Sub
+
+    Public Function Describe(english As Boolean) As String
+        Select Case Kind
+            Case PlcReportChangeKind.BlockAdded
+                Return If(english, "Block added", "Baustein hinzugefügt")
+            Case PlcReportChangeKind.BlockRemoved
+                Return If(english, "Block removed", "Baustein entfernt")
+            Case PlcReportChangeKind.ActionAdded
+                Return If(english, "Action added", "Aktion hinzugefügt")
+            Case PlcReportChangeKind.ActionRemoved
+                Return If(english, "Action removed", "Aktion entfernt")
+            Case PlcReportChangeKind.ActionChanged
+                Return If(english, "Action changed", "Aktion geändert")
+            Case PlcReportChangeKind.StructureAdded
+                Return If(english, "Structure added", "Struktur hinzugefügt")
+            Case PlcReportChangeKind.StructureRemoved
+                Return If(english, "Structure removed", "Struktur entfernt")
+            Case PlcReportChangeKind.StructureChanged
+                Return If(english, "Structure changed", "Struktur geändert")
+            Case PlcReportChangeKind.VariableAdded
+                Return If(english, "Variable added", "Variable hinzugefügt")
+            Case PlcReportChangeKind.VariableRemoved
+                Return If(english, "Variable removed", "Variable entfernt")
+            Case PlcReportChangeKind.VariableTypeChanged
+                Return If(english, "Variable type changed", "Variablentyp geändert")
+            Case Else
+                Return If(english, "Block changed", "Baustein geändert")
+        End Select
+    End Function
 End Class
 
 Friend NotInheritable Class PlcDisplayText

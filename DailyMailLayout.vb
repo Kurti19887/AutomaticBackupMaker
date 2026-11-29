@@ -151,7 +151,7 @@ Friend NotInheritable Class DailyMailLayout
 
     Private Shared Sub AppendPlcChanges(sb As StringBuilder, entry As PlcDailyMailEntry)
         For Each change As PlcReportChange In entry.Changes.Take(MaximumPlcDetailsPerBackup)
-            sb.Append("<div style='padding-top:3px;overflow-wrap:anywhere;'>").Append(E(PlcChangeLabel(change.Kind))).
+            sb.Append("<div style='padding-top:3px;overflow-wrap:anywhere;'>").Append(E(change.Describe(False) & ":")).
                 Append(" <strong>").Append(E(change.Name)).Append("</strong></div>")
         Next
         If entry.Changes.Count > MaximumPlcDetailsPerBackup Then
@@ -159,35 +159,6 @@ Friend NotInheritable Class DailyMailLayout
                 Append(entry.Changes.Count - MaximumPlcDetailsPerBackup).Append("</div>")
         End If
     End Sub
-
-    Private Shared Function PlcChangeLabel(kind As PlcReportChangeKind) As String
-        Select Case kind
-            Case PlcReportChangeKind.BlockAdded
-                Return "Baustein hinzugefügt:"
-            Case PlcReportChangeKind.BlockRemoved
-                Return "Baustein entfernt:"
-            Case PlcReportChangeKind.ActionAdded
-                Return "Aktion hinzugefügt:"
-            Case PlcReportChangeKind.ActionRemoved
-                Return "Aktion entfernt:"
-            Case PlcReportChangeKind.ActionChanged
-                Return "Aktion geändert:"
-            Case PlcReportChangeKind.StructureAdded
-                Return "Struktur hinzugefügt:"
-            Case PlcReportChangeKind.StructureRemoved
-                Return "Struktur entfernt:"
-            Case PlcReportChangeKind.VariableAdded
-                Return "Variable hinzugefügt:"
-            Case PlcReportChangeKind.VariableRemoved
-                Return "Variable entfernt:"
-            Case PlcReportChangeKind.VariableTypeChanged
-                Return "Variablentyp geändert:"
-            Case PlcReportChangeKind.StructureChanged
-                Return "Struktur geändert:"
-            Case Else
-                Return "Baustein geändert:"
-        End Select
-    End Function
 
     ' Separater Testbericht: verwendet nur die bestehenden Zaehler aus der Konfiguration.
     ' Weder ein Backup noch ein Zuruecksetzen der Zaehler wird ausgeloest.
