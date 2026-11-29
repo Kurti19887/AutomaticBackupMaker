@@ -28,5 +28,5 @@ Imports System.Runtime.InteropServices
 '      Revision
 '
 
-<Assembly: AssemblyVersion("5.5.59.0")>
-<Assembly: AssemblyFileVersion("5.5.59.0")>
+<Assembly: AssemblyVersion("5.5.60.0")>
+<Assembly: AssemblyFileVersion("5.5.60.0")>

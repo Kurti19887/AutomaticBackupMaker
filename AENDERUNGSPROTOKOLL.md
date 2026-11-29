@@ -1,4 +1,10 @@
-﻿## Version 5.5.59.0 – PLC Change Intelligence (29.11.2026)
+﻿## Version 5.5.60.0 – Daily-Mail-Terminfix (29.11.2026)
+
+- Die Daily Mail prüft die Versandzeit unabhängig vom Backup-Intervall. Ohne Ereignisse wartet der Bericht auf die nächste Sicherung oder Fehlermeldung.
+- Nach einem Versandfehler erfolgt ein neuer Versuch nach fünf Minuten. Der Versand verwendet den vollständigen konfigurierten Verteiler.
+- Anwendung und Setup-Builder tragen die Version 5.5.60.0.
+
+## Version 5.5.59.0 – PLC Change Intelligence (29.11.2026)
 
 - Neues Modul „PLC Change Intelligence“ mit eigenem Einstieg in der Hauptnavigation.
 - Nach jeder erfolgreich geprüften TwinCAT-2-Projektsicherung mit `.pro`- oder `.EXP`-Dateien wird automatisch ein Vergleich zur unmittelbar vorherigen erfolgreichen Sicherung desselben Projekts gestartet.
