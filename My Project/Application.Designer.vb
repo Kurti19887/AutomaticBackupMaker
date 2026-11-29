@@ -25,15 +25,7 @@ Namespace My
         Public Sub New()
             MyBase.New(Global.Microsoft.VisualBasic.ApplicationServices.AuthenticationMode.Windows)
 
-            ' Die temporäre Update-Helferkopie muss parallel zur laufenden Anwendung starten dürfen.
-            Dim updateHelperMode As Boolean = False
-            For Each argument As String In Global.System.Environment.GetCommandLineArgs()
-                If Global.System.String.Equals(argument, "--apply-update", Global.System.StringComparison.OrdinalIgnoreCase) Then
-                    updateHelperMode = True
-                    Exit For
-                End If
-            Next
-            Me.IsSingleInstance = Not updateHelperMode
+            Me.IsSingleInstance = True
 
             Me.EnableVisualStyles = true
             Me.SaveMySettingsOnExit = true
@@ -48,15 +40,6 @@ Namespace My
         <Global.System.Diagnostics.DebuggerStepThroughAttribute()>  _
         Protected Overrides Function OnInitialize(ByVal commandLineArgs As System.Collections.ObjectModel.ReadOnlyCollection(Of String)) As Boolean
             Me.MinimumSplashScreenDisplayTime = 0
-
-            ' Die temporäre Kopie derselben EXE übernimmt den Dateiaustausch.
-            ' Im Helfermodus darf sie nicht mit der normalen Single-Instance-Instanz kollidieren.
-            If commandLineArgs IsNot Nothing AndAlso commandLineArgs.Count > 0 AndAlso
-               String.Equals(commandLineArgs(0), "--apply-update", StringComparison.OrdinalIgnoreCase) Then
-                Me.IsSingleInstance = False
-                Global.AutomaticBackupMaker.UpdateManager.RunUpdateHelper(commandLineArgs)
-                Return False
-            End If
 
             Return MyBase.OnInitialize(commandLineArgs)
         End Function

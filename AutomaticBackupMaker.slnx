@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="AutomaticBackupMaker.vbproj" Id="2e4f2dc2-7676-4e3a-9005-9b756099716e" />
+  <Project Path="AutomaticBackupMaker.SetupBuilder\AutomaticBackupMaker.SetupBuilder.vbproj" Id="b1c9b22d-9e9b-4a92-a60d-6f7f9c3a8e53" />
 </Solution>

@@ -1,4 +1,29 @@
-﻿﻿## Version 5.5.51.0 – Sichtbarer Git-Synchronisationstest (28.11.2026)
+﻿## Version 5.5.55.0 – Git-Synchronisationstest vollständig entfernt (29.11.2026)
+
+- Hauptfenster-Untertitel ist ausschließlich „BACKUP MANAGEMENT SYSTEM“; der temporäre Zusatz „GIT-SYNC TEST“ ist nicht Bestandteil des Anwendungscodes.
+- Veraltete Sonderbehandlung für die temporäre Datei `GIT_TEST.txt` aus dem Setup-Paketierer entfernt.
+- Einheitliches Setup-/Updateverfahren aus Version 5.5.54.0 unverändert beibehalten: dieselbe `AutomaticBackupMaker_Setup.exe` für Erstinstallation und Updates.
+- Keine Änderungen an ZIP-, COPY-, WATCH-, Wiederherstellungs-, Mail-, TwinCAT-/Kamera- oder Passwortfunktionen.
+- AssemblyVersion und AssemblyFileVersion der Anwendung und des Setup-Builders auf 5.5.55.0 erhöht.
+- Betroffene Dateien: `Form1.vb` (Untertitel bereits korrekt in 5.5.54.0), `AutomaticBackupMaker.SetupBuilder\Program.vb`, beide AssemblyInfo-Dateien, `README_EINBAU.txt`, `AENDERUNGSPROTOKOLL.md`.
+- Prüfstatus: Quelltext und Versionsangaben geprüft; ZIP-/XML-Prüfung durchgeführt; Windows-Build und Setup-/Update-Laufzeittest noch offen.
+
+## Version 5.5.54.0 – Eine Setup-EXE für Erstinstallation und Updates (28.11.2026)
+
+- Einheitliche Datei `AutomaticBackupMaker_Setup.exe` ersetzt die bisherigen separaten Update-/Paketnamen.
+- Dieselbe selbstenthaltende EXE unterstützt Erstinstallation per Ordnerauswahl und In-Place-Updates aus der Anwendung.
+- Updateprüfung liest Produktname, Setup-Beschreibung und Version aus den EXE-Versionsinformationen.
+- Der Arbeits-PC erstellt die Setup-EXE beim Neu-Erstellen der Projektmappe unter `bin\Debug\Installer`.
+- Auf dem Server wird ausschließlich `AutomaticBackupMaker_Setup.exe` veröffentlicht; keine JSON-Datei und keine losen DLL-/Resources-Dateien.
+- SHA-256-Manifest, temporäre Staging-Kopie, Dateisicherung und Rollback bleiben Bestandteil des Setups.
+- Downgrades werden verhindert; bestehende Installationspfade werden beim Update automatisch verwendet.
+- Lokale Einstellungen und Nutzdaten bleiben erhalten: settings.csv, Daten.csv, camera_alarm.config/state, Logs, FolderStates und vorhandene EXE.config.
+- Temporärer Git-Synchronisationstest aus dem Hauptfenster entfernt.
+- AssemblyVersion und AssemblyFileVersion auf 5.5.54.0 erhöht.
+- Betroffene Dateien: Form1.vb, FormConfig.vb, UpdateManager.vb, My Project\AssemblyInfo.vb, My Project\Application.Designer.vb, AutomaticBackupMaker.slnx, SetupBuilder-Projekt, README_EINBAU.txt, UPDATE-INTEGRIERT.txt.
+- Prüfstatus: Quelltext-/Projektstruktur und XML geprüft; Windows-Build, Setup-Erstellung und Update-Laufzeittest noch offen.
+
+## Version 5.5.51.0 – Sichtbarer Git-Synchronisationstest (28.11.2026)
 
 - Untertitel der Hauptmaske um den sichtbaren Hinweis „GIT-SYNC TEST“ ergänzt.
 - Dient ausschließlich als einfacher Funktionstest für Commit, Push und Pull zwischen Entwicklungs-PC und Arbeitslaptop.
@@ -69,7 +94,7 @@
 - Betroffene Dateien: `Form1.vb`, `My Project/AssemblyInfo.vb`, `AENDERUNGSPROTOKOLL.md`.
 - Pruefstatus: statische Quellcodepruefung, ZIP-Integritaet und Patch-Anwendbarkeit; Windows-Build und Laufzeittest nicht ausgefuehrt.
 
-﻿## Version 5.5.46.0 – Tray-Rueckkehr auf Hauptuebersicht stabilisiert (28.11.2026)
+## Version 5.5.46.0 – Tray-Rueckkehr auf Hauptuebersicht stabilisiert (28.11.2026)
 
 ### Fehlerbehebung
 - Beim Anzeigen aus dem Infobereich wird die Projektverwaltung vor dem Sichtbarwerden explizit geschlossen.
@@ -385,7 +410,7 @@
 - Betroffene Dateien: FrmHelp.vb, FrmLogbook.vb, My Project/AssemblyInfo.vb, AENDERUNGSPROTOKOLL.md.
 - Prüfstatus: BOM-/Import-Prüfung bestanden; vollständiger Windows-Build auf Zielsystem erforderlich.
 
-﻿## Version 5.5.27.0 – Start-/Maskenaufbau und Projektlisten-Stabilität (28.11.2026)
+## Version 5.5.27.0 – Start-/Maskenaufbau und Projektlisten-Stabilität (28.11.2026)
 
 ### Änderungen
 - Anwendung startet weiterhin direkt verborgen/minimiert im Infobereich; die Hauptmaske wird erst bei „Show“ angezeigt.

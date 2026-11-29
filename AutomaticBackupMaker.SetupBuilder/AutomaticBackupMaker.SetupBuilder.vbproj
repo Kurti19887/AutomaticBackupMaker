@@ -1,0 +1,73 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{B1C9B22D-9E9B-4A92-A60D-6F7F9C3A8E53}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>AutomaticBackupMaker.SetupBuilder.Program</StartupObject>
+    <RootNamespace>AutomaticBackupMaker.SetupBuilder</RootNamespace>
+    <AssemblyName>AutomaticBackupMaker_SetupBuilder</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <FileAlignment>512</FileAlignment>
+    <MyType>WindowsForms</MyType>
+    <ApplicationIcon>..\AutomaticBackupMaker_ohne_PLC.ico</ApplicationIcon>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <DefineDebug>true</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+    <OutputPath>obj\SetupBuilder\Debug\</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <DefineDebug>false</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+    <Optimize>true</Optimize>
+    <OutputPath>obj\SetupBuilder\Release\</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+  <ItemGroup>
+    <Import Include="Microsoft.VisualBasic" />
+    <Import Include="System" />
+    <Import Include="System.Collections" />
+    <Import Include="System.Collections.Generic" />
+    <Import Include="System.Diagnostics" />
+    <Import Include="System.IO" />
+    <Import Include="System.Linq" />
+    <Import Include="System.Windows.Forms" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.vb" />
+    <Compile Include="My Project\AssemblyInfo.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomaticBackupMaker.vbproj">
+      <Project>{2E4F2DC2-7676-4E3A-9005-9B756099716E}</Project>
+      <Name>AutomaticBackupMaker</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+  <Target Name="BuildSingleExeSetup" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <SetupOutputDirectory>$(MSBuildProjectDirectory)\..\bin\$(Configuration)\Installer</SetupOutputDirectory>
+      <SetupOutputFile>$(SetupOutputDirectory)\AutomaticBackupMaker_Setup.exe</SetupOutputFile>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\AutomaticBackupMaker.exe')" Text="Die Hauptanwendung wurde nicht gefunden. Bitte die gesamte Projektmappe erstellen." />
+    <MakeDir Directories="$(SetupOutputDirectory)" />
+    <Exec Command="&quot;$(TargetPath)&quot; --pack &quot;$(MSBuildProjectDirectory)\..\bin\$(Configuration)&quot; &quot;$(SetupOutputFile)&quot;" />
+    <Message Importance="high" Text="Einheitliche Installations- und Update-EXE erstellt: $(SetupOutputFile)" />
+  </Target>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.VisualBasic.targets" />
+</Project>

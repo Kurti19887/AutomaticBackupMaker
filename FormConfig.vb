@@ -469,7 +469,7 @@ Public Class Configuration
             NumericUpDownSMTPPort.Maximum = 65535
 
             TextBoxUpdatePath.Text =
-        "X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker\AutomaticBackupMaker.exe"
+        "X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker\AutomaticBackupMaker_Setup.exe"
 
             InitNtpTab()
             InitCameraTab()
@@ -1030,7 +1030,7 @@ Public Class Configuration
         If lines.Length > 13 Then TextBoxBackupFolder.Text = lines(13)
         If lines.Length > 14 Then NumericUpDownWatchDelay.Value = Convert.ToDecimal(lines(14))
 
-        If lines.Length > 15 Then TextBoxUpdatePath.Text = lines((15))
+        If lines.Length > 15 AndAlso Not String.IsNullOrWhiteSpace(lines(15)) Then TextBoxUpdatePath.Text = MigrateUpdatePathToSetup(lines(15).Trim())
 
         ' DailyMail Versandzeit laden (Index 16)
         Dim mailZeit As DateTime
@@ -1055,6 +1055,23 @@ Public Class Configuration
         End If
 
     End Sub
+
+    Private Function MigrateUpdatePathToSetup(configuredPath As String) As String
+        Const setupName As String = "AutomaticBackupMaker_Setup.exe"
+        If String.IsNullOrWhiteSpace(configuredPath) Then
+            Return "X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker\" & setupName
+        End If
+
+        Dim oldName As String = Path.GetFileName(configuredPath)
+        If String.Equals(oldName, "AutomaticBackupMaker.exe", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(oldName, "AutomaticBackupMaker_Update.exe", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(oldName, "AutomaticBackupUpdater.exe", StringComparison.OrdinalIgnoreCase) Then
+            Dim directory As String = Path.GetDirectoryName(configuredPath)
+            If String.IsNullOrWhiteSpace(directory) Then Return setupName
+            Return Path.Combine(directory, setupName)
+        End If
+        Return configuredPath
+    End Function
 
     Private Sub SaveSettings()
 
@@ -1316,8 +1333,8 @@ Public Class Configuration
     Private Sub ButtonBrowseUpdate_Click(sender As Object, e As EventArgs) Handles ButtonBrowseUpdate.Click
         Using dlg As New OpenFileDialog()
 
-            dlg.Title = "Update-Datei auf dem Firmenserver auswählen"
-            dlg.Filter = "AutomaticBackupMaker.exe|AutomaticBackupMaker.exe|Alle EXE-Dateien (*.exe)|*.exe"
+            dlg.Title = "Einheitliche Installations- und Update-EXE auf dem Firmenserver auswählen"
+            dlg.Filter = "AutomaticBackupMaker_Setup.exe|AutomaticBackupMaker_Setup.exe|Setup-Dateien (*.exe)|*.exe"
             dlg.CheckFileExists = True
             dlg.Multiselect = False
 
@@ -1339,167 +1356,74 @@ Public Class Configuration
     End Sub
 
     Private Async Sub ButtonCheckUpdate_Click(sender As Object, e As EventArgs) Handles ButtonCheckUpdate.Click
-
-        ' Mehrfaches Starten der Updateprüfung verhindern
         If Not ButtonCheckUpdate.Enabled Then Exit Sub
-
         ButtonCheckUpdate.Enabled = False
-
         Dim updateGestartet As Boolean = False
 
         Try
-
-
-            Dim updatePfad As String = TextBoxUpdatePath.Text.Trim()
-
-
-            If Not System.IO.File.Exists(updatePfad) Then
-
-                MessageBox.Show(
-            "Update-Datei nicht gefunden!" & vbCrLf & vbCrLf &
-            "Pfad: " & updatePfad,
-            "Updateprüfung",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Warning)
-
+            Dim setupPath As String = TextBoxUpdatePath.Text.Trim()
+            If Not File.Exists(setupPath) Then
+                MessageBox.Show("Setup-Datei nicht gefunden:" & vbCrLf & vbCrLf & setupPath,
+                                "Updateprüfung", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Exit Sub
-
             End If
 
-            ' Lokale Assembly-Version auslesen
-            Dim lokaleVersion As Version =
-                   System.Reflection.AssemblyName.GetAssemblyName(
-                     Application.ExecutablePath).Version
-
-            ' Assembly-Version der Serverdatei auslesen
-            Dim serverVersion As Version =
-                  System.Reflection.AssemblyName.GetAssemblyName(
-                   updatePfad).Version
-
-            MessageBox.Show(
-    "Lokale Version: " & lokaleVersion.ToString() & vbCrLf &
-    "Server-Version: " & serverVersion.ToString(),
-    "Versionsvergleich",
-    MessageBoxButtons.OK,
-    MessageBoxIcon.Information)
-
-            Dim neueVersion As Version =
-            UpdateManager.CheckForUpdate(TextBoxUpdatePath.Text)
-
-            If neueVersion IsNot Nothing Then
-
-                Dim ergebnis As DialogResult = MessageBox.Show(
-                    "Eine neue Version ist verfügbar!" & vbCrLf &
-                    "Neue Version: " & neueVersion.ToString() & vbCrLf & vbCrLf &
-                    "Möchten Sie das Update installieren?",
-                    "Automatic Backup Maker - Update",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Question)
-
-                If ergebnis = DialogResult.Yes Then
-
-                    ' Hauptformular ermitteln
-                    Dim hauptForm As Form1 = TryCast(Me.Owner, Form1)
-
-
-                    If hauptForm Is Nothing Then
-                        MessageBox.Show(
-                        "Das Hauptprogramm wurde nicht gefunden.",
-                        "Updatefehler",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Error)
-                        Exit Sub
-                    End If
-                    ' Neue Backups sperren und Überwachung anhalten
-                    updateGestartet = True
-                    hauptForm.UpdateVorbereiten()
-
-                    ' Warten, bis laufende Sicherungen abgeschlossen sind
-                    Dim backupsFertig As Boolean =
-                     Await hauptForm.WarteAufBackupsAsync()
-
-                    If Not backupsFertig Then
-                        ' Update abbrechen und Überwachung wieder starten
-                        hauptForm.UpdateAbbrechen()
-                        updateGestartet = False
-
-                        MessageBox.Show(
-                         "Das Update wurde abgebrochen." & vbCrLf &
-                         "Laufende Sicherungen konnten nicht innerhalb von 60 Sekunden abgeschlossen werden.",
-                         "Update",
-                         MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning)
-
-                        Exit Sub
-                    End If
-
-                    Dim quellDatei As String = TextBoxUpdatePath.Text.Trim()
-                    Dim zielDatei As String = Application.ExecutablePath
-                    Dim prozessId As Integer = System.Diagnostics.Process.GetCurrentProcess().Id
-
-                    Try
-                        ' Der Update-Helfer ist eine temporäre Kopie dieser Anwendung.
-                        ' Eine separate AutomaticBackupUpdater.exe wird nicht mehr benötigt.
-                        UpdateManager.StartIntegratedUpdate(quellDatei, zielDatei, prozessId)
-                    Catch updateStartEx As Exception
-                        hauptForm.UpdateAbbrechen()
-                        updateGestartet = False
-
-                        MessageBox.Show(
-                            "Das integrierte Update konnte nicht vorbereitet werden." & vbCrLf & vbCrLf & updateStartEx.Message,
-                            "Updatefehler",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error)
-                        Exit Sub
-                    End Try
-
-                    MessageBox.Show(
-                        "Das Update wird jetzt installiert. Die Anwendung schließt sich und startet nach erfolgreicher Aktualisierung automatisch neu.",
-                        "Automatic Backup Maker – Update",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information)
-
-                    Application.Exit()
-
-                End If
-
-
-
-            Else
-
-                MessageBox.Show(
-                    "Keine neuere Version gefunden oder Updatequelle nicht erreichbar.",
-                    "Automatic Backup Maker - Update",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information)
-
+            Dim localVersion As Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version
+            Dim newVersion As Version = UpdateManager.CheckForUpdate(setupPath)
+            If newVersion Is Nothing Then
+                MessageBox.Show("Keine neuere Version gefunden oder die Setup-Datei ist ungültig." & vbCrLf &
+                                "Installierte Version: " & localVersion.ToString(),
+                                "Automatic Backup Maker - Update", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Exit Sub
             End If
+
+            Dim result As DialogResult = MessageBox.Show(
+                "Eine neue Version ist verfügbar!" & vbCrLf &
+                "Installierte Version: " & localVersion.ToString() & vbCrLf &
+                "Neue Version: " & newVersion.ToString() & vbCrLf & vbCrLf &
+                "Dieselbe Setup-Datei installiert und aktualisiert Automatic Backup Maker." & vbCrLf &
+                "Möchten Sie das Update jetzt installieren?",
+                "Automatic Backup Maker - Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+            If result <> DialogResult.Yes Then Exit Sub
+
+            Dim mainForm As Form1 = TryCast(Me.Owner, Form1)
+            If mainForm Is Nothing Then
+                MessageBox.Show("Das Hauptprogramm wurde nicht gefunden.", "Updatefehler", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Exit Sub
+            End If
+
+            updateGestartet = True
+            mainForm.UpdateVorbereiten()
+            Dim backupsFinished As Boolean = Await mainForm.WarteAufBackupsAsync()
+            If Not backupsFinished Then
+                mainForm.UpdateAbbrechen()
+                updateGestartet = False
+                MessageBox.Show("Das Update wurde abgebrochen. Laufende Sicherungen konnten nicht innerhalb von 60 Sekunden abgeschlossen werden.",
+                                "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Exit Sub
+            End If
+
+            Try
+                UpdateManager.StartSetupPackageUpdate(setupPath, Application.ExecutablePath, System.Diagnostics.Process.GetCurrentProcess().Id)
+            Catch updateStartEx As Exception
+                mainForm.UpdateAbbrechen()
+                updateGestartet = False
+                MessageBox.Show("Das einheitliche Setup konnte nicht gestartet werden:" & vbCrLf & vbCrLf & updateStartEx.Message,
+                                "Updatefehler", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Exit Sub
+            End Try
+
+            MessageBox.Show("Das Setup übernimmt jetzt das Update. Automatic Backup Maker wird geschlossen und nach erfolgreicher Aktualisierung neu gestartet.",
+                            "Automatic Backup Maker - Update", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Application.Exit()
 
         Catch ex As Exception
-
-            ' Bei einem unerwarteten Fehler die Überwachung wieder aktivieren
-            Dim hauptFormFehler As Form1 =
-                Application.OpenForms.OfType(Of Form1)().FirstOrDefault()
-
-            ' Backupüberwachung nur zurücksetzen,
-            ' wenn die Updatevorbereitung begonnen hat
-            If updateGestartet AndAlso hauptFormFehler IsNot Nothing Then
-                hauptFormFehler.UpdateAbbrechen()
-            End If
-
-            MessageBox.Show(
-                "Fehler bei der Updateprüfung:" & vbCrLf &
-                ex.Message,
-                "Updatefehler",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error)
-
+            Dim mainFormOnError As Form1 = Application.OpenForms.OfType(Of Form1)().FirstOrDefault()
+            If updateGestartet AndAlso mainFormOnError IsNot Nothing Then mainFormOnError.UpdateAbbrechen()
+            MessageBox.Show("Fehler bei der Updateprüfung:" & vbCrLf & ex.Message,
+                            "Updatefehler", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Finally
-            ' Update-Button bei Abbruch oder Fehler wieder freigeben
-            If Not Me.IsDisposed AndAlso Not Me.Disposing Then
-                ButtonCheckUpdate.Enabled = True
-            End If
+            If Not Me.IsDisposed AndAlso Not Me.Disposing Then ButtonCheckUpdate.Enabled = True
         End Try
-
     End Sub
 End Class

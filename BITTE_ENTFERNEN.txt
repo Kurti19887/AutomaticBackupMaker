@@ -1,0 +1,1 @@
+Die Datei GIT_TEST.txt ist ein temporäres Git-Synchronisationstest-Artefakt und wird durch die Projektänderung gelöscht. Falls sie noch in deinem lokalen Repository liegt, bitte in Visual Studio im Projektmappen-Explorer entfernen und den Löschvorgang mit committen.

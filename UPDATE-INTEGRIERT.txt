@@ -1,24 +1,15 @@
-INTEGRIERTES UPDATE – VERSION 5.5.12.0
+AUTOMATIC BACKUP MAKER – EIN SETUP FÜR INSTALLATION UND UPDATE
 
-Der bisherige AutomaticBackupUpdater ist nicht mehr erforderlich.
+Serverdatei:
+AutomaticBackupMaker_Setup.exe
 
-Der Updatepfad in der Konfiguration zeigt weiterhin auf die AutomaticBackupMaker.exe im Netzwerk-Release-Ordner. Der Backup Maker liest die Begleitdateien aus demselben Ordner ein.
+Dieselbe selbstenthaltende EXE wird für die Erstinstallation und für spätere Updates
+verwendet. Auf dem Server werden keine einzelnen Programmdateien und keine JSON-Datei
+benötigt.
 
-Aktualisiert werden:
-- AutomaticBackupMaker.exe
-- alle DLL-Dateien im Release-Stammordner
-- Help.txt (falls vorhanden)
-- der Resources-Ordner (falls vorhanden)
-- AutomaticBackupMaker.exe.config nur, wenn lokal noch keine Datei existiert
+Das Setup enthält die vollständige Programmdatei, benötigte DLLs, TwinCAT.Ads.dll,
+Help.txt und Resources. Das eingebettete Manifest enthält SHA-256-Prüfsummen.
 
-Nicht überschrieben werden lokale Einstellungen und Nutzdaten:
-- settings.csv
-- Daten.csv
-- camera_alarm.config und camera_alarm.state
-- Logs und FolderStates
-
-Vor dem Austausch werden die Dateien lokal vorbereitet und mit SHA-256 geprüft. Der integrierte Helfermodus wird aus einer temporären Kopie derselben Anwendung gestartet, damit die laufende EXE nach dem Beenden ersetzt werden kann.
-
-ERSTE UMSTELLUNG VON ALTEN VERSIONEN
-
-Die bisher installierte Version kennt den neuen integrierten Helfermodus noch nicht. Für den einmaligen Wechsel auf 5.5.12.0 kann daher der bisherige AutomaticBackupUpdater der vorhandenen Installation verwendet werden. Falls er dort nicht vorhanden ist, muss die neue AutomaticBackupMaker.exe einmalig manuell auf dem Test-PC installiert werden. Ab Version 5.5.12.0 laufen die folgenden Updates ohne separate Updater-EXE.
+Bei Updates werden lokale Einstellungen und Nutzdaten nicht überschrieben: settings.csv,
+Daten.csv, camera_alarm.config, camera_alarm.state, Logs, FolderStates und eine bereits
+vorhandene AutomaticBackupMaker.exe.config bleiben erhalten.
