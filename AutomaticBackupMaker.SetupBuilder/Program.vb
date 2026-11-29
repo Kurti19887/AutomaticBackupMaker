@@ -55,7 +55,7 @@ Module Program
     Private Sub BuildPackage(sourceDirectory As String, outputExe As String)
         sourceDirectory = Path.GetFullPath(sourceDirectory)
         outputExe = Path.GetFullPath(outputExe)
-        If Not Directory.Exists(sourceDirectory) Then Throw New DirectoryNotFoundException("Der Debug-Ausgabeordner wurde nicht gefunden: " & sourceDirectory)
+        If Not Directory.Exists(sourceDirectory) Then Throw New DirectoryNotFoundException("Der Programm-Ausgabeordner wurde nicht gefunden: " & sourceDirectory)
 
         Dim mainExe As String = Path.Combine(sourceDirectory, MainExeName)
         If Not File.Exists(mainExe) Then Throw New FileNotFoundException("Die Hauptanwendung fehlt im Debug-Ausgabeordner.", mainExe)
@@ -75,8 +75,6 @@ Module Program
         Dim tempOutputExe As String = outputExe & ".tmp_" & Guid.NewGuid().ToString("N")
         Dim outputDirectory As String = Path.GetDirectoryName(outputExe)
         If Not Directory.Exists(outputDirectory) Then Directory.CreateDirectory(outputDirectory)
-        If File.Exists(outputExe) Then File.Delete(outputExe)
-
         Try
             Using archive As ZipArchive = ZipFile.Open(tempZip, ZipArchiveMode.Create)
                 Dim manifest As New List(Of PackageFile)()
@@ -113,7 +111,27 @@ Module Program
                     writer.Flush()
                 End Using
             End Using
-            File.Move(tempOutputExe, outputExe)
+            If File.Exists(outputExe) Then
+                Try
+                    ' Bevorzugt atomaren Austausch, damit die bisherige Serverdatei bis zur Fertigstellung erhalten bleibt.
+                    File.Replace(tempOutputExe, outputExe, Nothing, True)
+                Catch
+                    ' Netzwerkfreigaben unterstuetzen File.Replace nicht immer; dann mit Ruecksicherung austauschen.
+                    Dim previousOutputExe As String = outputExe & ".previous_" & Guid.NewGuid().ToString("N")
+                    File.Move(outputExe, previousOutputExe)
+                    Try
+                        File.Move(tempOutputExe, outputExe)
+                    Catch
+                        If Not File.Exists(outputExe) AndAlso File.Exists(previousOutputExe) Then
+                            File.Move(previousOutputExe, outputExe)
+                        End If
+                        Throw
+                    End Try
+                    If File.Exists(previousOutputExe) Then File.Delete(previousOutputExe)
+                End Try
+            Else
+                File.Move(tempOutputExe, outputExe)
+            End If
         Finally
             Try
                 If File.Exists(tempZip) Then File.Delete(tempZip)

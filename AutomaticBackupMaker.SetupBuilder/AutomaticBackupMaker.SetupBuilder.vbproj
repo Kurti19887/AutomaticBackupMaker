@@ -59,15 +59,23 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>
+  <!-- Debug bleibt lokal fuer Entwicklung. Release veroeffentlicht direkt auf dem Update-Server. -->
   <Target Name="BuildSingleExeSetup" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>
-      <SetupOutputDirectory>$(MSBuildProjectDirectory)\..\bin\$(Configuration)\Installer</SetupOutputDirectory>
+      <SetupOutputDirectory Condition="'$(Configuration)' == 'Debug'">$(MSBuildProjectDirectory)\..\bin\Debug\Installer</SetupOutputDirectory>
+      <SetupOutputDirectory Condition="'$(Configuration)' == 'Release'">X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker</SetupOutputDirectory>
       <SetupOutputFile>$(SetupOutputDirectory)\AutomaticBackupMaker_Setup.exe</SetupOutputFile>
+      <SetupServerWriteTest>$(SetupOutputDirectory)\ABM_ReleaseWriteTest.tmp</SetupServerWriteTest>
     </PropertyGroup>
     <Error Condition="!Exists('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\AutomaticBackupMaker.exe')" Text="Die Hauptanwendung wurde nicht gefunden. Bitte die gesamte Projektmappe erstellen." />
-    <MakeDir Directories="$(SetupOutputDirectory)" />
+    <Error Condition="'$(Configuration)' == 'Release' and !Exists('$(SetupOutputDirectory)')" Text="Release-Veröffentlichung abgebrochen: Der Update-Serverordner ist nicht erreichbar: $(SetupOutputDirectory). Bitte am Arbeits-PC das Netzlaufwerk X: verbinden und den Zugriff prüfen." />
+    <WriteLinesToFile Condition="'$(Configuration)' == 'Release'" File="$(SetupServerWriteTest)" Lines="Automatic Backup Maker Release write test" Overwrite="true" />
+    <Delete Condition="'$(Configuration)' == 'Release'" Files="$(SetupServerWriteTest)" />
+    <MakeDir Condition="'$(Configuration)' == 'Debug'" Directories="$(SetupOutputDirectory)" />
     <Exec Command="&quot;$(TargetPath)&quot; --pack &quot;$(MSBuildProjectDirectory)\..\bin\$(Configuration)&quot; &quot;$(SetupOutputFile)&quot;" />
-    <Message Importance="high" Text="Einheitliche Installations- und Update-EXE erstellt: $(SetupOutputFile)" />
+    <Error Condition="!Exists('$(SetupOutputFile)')" Text="Die Setup-EXE wurde nicht erstellt: $(SetupOutputFile)" />
+    <Message Condition="'$(Configuration)' == 'Debug'" Importance="high" Text="Debug-Setup lokal erstellt: $(SetupOutputFile)" />
+    <Message Condition="'$(Configuration)' == 'Release'" Importance="high" Text="Release-Setup direkt auf dem Update-Server veröffentlicht: $(SetupOutputFile)" />
   </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.VisualBasic.targets" />
 </Project>

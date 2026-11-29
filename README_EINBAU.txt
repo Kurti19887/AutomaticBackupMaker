@@ -7,11 +7,16 @@ Diese eine EXE dient sowohl zur Erstinstallation als auch für alle späteren Up
 Auf dem Update-Server liegt ausschließlich diese EXE. Es werden keine losen DLLs,
 Resources-Ordner oder JSON-Dateien veröffentlicht.
 
-Visual-Studio-Ablauf (wie vereinbart: Debug / Any CPU):
-1. Gesamte Projektmappe neu erstellen.
-2. Das Projekt AutomaticBackupMaker.SetupBuilder erzeugt automatisch
-   bin\Debug\Installer\AutomaticBackupMaker_Setup.exe.
-3. Ausschließlich diese Setup-EXE vom Arbeits-PC auf den vorhandenen Update-Server kopieren.
+Visual-Studio-Ablauf:
+1. Entwicklung und lokale Tests: Debug / Any CPU erstellen. Die Setup-EXE wird lokal
+   unter bin\Debug\Installer erzeugt.
+2. Veroeffentlichung ausschliesslich am Arbeits-PC: Release / Any CPU und
+   "Projektmappe neu erstellen". Der Setup-Builder legt
+   AutomaticBackupMaker_Setup.exe direkt im bestehenden Update-Serverordner ab:
+   X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker
+3. Ist das Netzlaufwerk X: oder der Serverordner nicht erreichbar bzw. nicht beschreibbar,
+   bricht der Release-Build mit einer klaren Fehlermeldung ab. Es gibt keinen lokalen
+   Fallback fuer Release und kein manuelles Kopieren der Setup-EXE.
 
 Der Setup-Builder nimmt die vollständige Ausgabe aus AutomaticBackupMaker\bin\Debug
 auf, erzeugt ein eingebettetes ZIP-Payload und ein SHA-256-Manifest. Die Setup-EXE

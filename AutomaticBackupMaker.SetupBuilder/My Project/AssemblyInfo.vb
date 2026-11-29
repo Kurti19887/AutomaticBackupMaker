@@ -8,5 +8,5 @@ Imports System.Runtime.InteropServices
 <Assembly: AssemblyCopyright("Copyright Mubea 2026")>
 <Assembly: ComVisible(False)>
 <Assembly: Guid("5D8F4F11-9D2D-4C5C-9C3A-1E2B8F4D6A53")>
-<Assembly: AssemblyVersion("5.5.55.0")>
-<Assembly: AssemblyFileVersion("5.5.55.0")>
+<Assembly: AssemblyVersion("5.5.56.0")>
+<Assembly: AssemblyFileVersion("5.5.56.0")>

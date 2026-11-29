@@ -1,4 +1,16 @@
-﻿## Version 5.5.55.0 – Git-Synchronisationstest vollständig entfernt (29.11.2026)
+﻿## Version 5.5.56.0 – Release-Build veröffentlicht Setup direkt auf dem Update-Server (29.11.2026)
+
+- Debug / Any CPU erzeugt die einheitliche AutomaticBackupMaker_Setup.exe weiterhin lokal unter bin\Debug\Installer.
+- Release / Any CPU erzeugt AutomaticBackupMaker_Setup.exe direkt im bestehenden Update-Serverordner X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker.
+- Release-Build bricht mit einer klaren Fehlermeldung ab, wenn der Serverordner nicht erreichbar ist oder keine Schreibberechtigung besteht; kein stiller lokaler Fallback.
+- Vorhandene Setup-Datei bleibt erhalten, bis das neue Paket vollständig erstellt wurde. Der Austausch nutzt File.Replace und bei nicht unterstützten Netzwerkfreigaben einen abgesicherten Ersatz mit Wiederherstellung der vorherigen Datei bei Fehlern.
+- Setup-Paketierung und Installations-/Updatefunktion bleiben ein einziges Setup-EXE-Verfahren.
+- Keine Änderungen an ZIP-, COPY-, WATCH-, Wiederherstellungs-, Mail-, TwinCAT-/Kamera- oder Passwortfunktionen.
+- AssemblyVersion und AssemblyFileVersion der Anwendung und des Setup-Builders auf 5.5.56.0 erhöht.
+- Betroffene Dateien: AutomaticBackupMaker.SetupBuilder\AutomaticBackupMaker.SetupBuilder.vbproj, AutomaticBackupMaker.SetupBuilder\Program.vb, beide AssemblyInfo.vb-Dateien, README_EINBAU.txt, UPDATE-INTEGRIERT.txt, AENDERUNGSPROTOKOLL.md.
+- Prüfstatus: MSBuild-XML, Versionsangaben und Quelltextstruktur geprüft; Windows Release-Build und Zugriff auf den tatsächlichen Arbeits-PC-Serverordner noch offen.
+
+## Version 5.5.55.0 – Git-Synchronisationstest vollständig entfernt (29.11.2026)
 
 - Hauptfenster-Untertitel ist ausschließlich „BACKUP MANAGEMENT SYSTEM“; der temporäre Zusatz „GIT-SYNC TEST“ ist nicht Bestandteil des Anwendungscodes.
 - Veraltete Sonderbehandlung für die temporäre Datei `GIT_TEST.txt` aus dem Setup-Paketierer entfernt.

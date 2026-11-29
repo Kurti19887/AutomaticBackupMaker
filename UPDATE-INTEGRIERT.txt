@@ -1,4 +1,4 @@
-AUTOMATIC BACKUP MAKER – EIN SETUP FÜR INSTALLATION UND UPDATE
+﻿AUTOMATIC BACKUP MAKER – EIN SETUP FÜR INSTALLATION UND UPDATE
 
 Serverdatei:
 AutomaticBackupMaker_Setup.exe
@@ -13,3 +13,11 @@ Help.txt und Resources. Das eingebettete Manifest enthält SHA-256-Prüfsummen.
 Bei Updates werden lokale Einstellungen und Nutzdaten nicht überschrieben: settings.csv,
 Daten.csv, camera_alarm.config, camera_alarm.state, Logs, FolderStates und eine bereits
 vorhandene AutomaticBackupMaker.exe.config bleiben erhalten.
+
+
+Build-Ausgabe:
+- Debug / Any CPU: Setup-EXE lokal unter bin\Debug\Installer.
+- Release / Any CPU am Arbeits-PC: AutomaticBackupMaker_Setup.exe wird direkt im
+  Update-Serverordner X:\WEI\FW_Elektro\elo_data\000_ELODATA_seit_12.04.2022\005_Software\Automatic Backup Maker erstellt.
+- Ist der Serverpfad nicht erreichbar oder nicht beschreibbar, schlaegt der Release-Build
+  sichtbar fehl; es erfolgt kein stiller lokaler Fallback.
