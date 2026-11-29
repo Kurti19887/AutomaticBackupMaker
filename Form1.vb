@@ -38,6 +38,7 @@ Public Class Form1
     Private ButtonPlcChanges As Button = Nothing
     Private plcChangeToolTip As ToolTip = Nothing
     Private changeIntelligenceForm As FrmPlcChangeIntelligence = Nothing
+    Private openingPlcChangeIntelligence As Boolean
     Private plcHistoryIndexed As Boolean = False
     Private configForm As Configuration
     Private helpForm As FrmHelp
@@ -113,12 +114,13 @@ Public Class Form1
     Private accessStatusEnglish As String
     Private dailyTimer As New Timer()
     Private ReadOnly dailyMailSchedule As New DailyMailSchedule()
+    Private dailyMailReportRunning As Boolean
+    Private nextPlcHistoryProbeUtc As DateTime
     Private outputString As String
     Private stunde, minute, sekunde As Integer
-    Private zipProjects As New List(Of String)
+    Private ReadOnly zipProjects As New List(Of DailyMailZipBackup)
     Private copyProjects As New List(Of String)
     Private watchProjects As New List(Of String)
-    Private ReadOnly plcDailyMailEntries As New List(Of PlcDailyMailEntry)
     Private zipErrors As New List(Of String)
     Private copyErrors As New List(Of String)
     Private watchErrors As New List(Of String)
@@ -321,6 +323,11 @@ Public Class Form1
         ' Timer starten
         SetupDailyTimer()
         If Not IstTestmodus Then
+            Try
+                dailyMailSchedule.LoadCheckpoint(DailyMailCheckpointPath())
+            Catch ex As Exception
+                WriteLog("Daily mail checkpoint could not be read: " & ex.Message)
+            End Try
             Dim mailTimer As New Timer(components) With {.Interval = 30000}
             AddHandler mailTimer.Tick, AddressOf DailyMailTimer_Tick
             mailTimer.Start()
@@ -2976,6 +2983,7 @@ Public Class Form1
         If String.Equals(My.Settings.PlcChangeLanguage, code, StringComparison.OrdinalIgnoreCase) Then Return
         My.Settings.PlcChangeLanguage = code
         ApplyDashboardLanguage()
+        If layoutActive Then ApplyMainWindowLayout()
         If changeIntelligenceForm IsNot Nothing AndAlso Not changeIntelligenceForm.IsDisposed Then
             changeIntelligenceForm.ApplyLanguagePreference()
         End If
@@ -3222,8 +3230,12 @@ Public Class Form1
                 Button3.SetBounds(S(20), bottomY, S(130), S(36))
                 Button4.SetBounds(S(160), bottomY, S(110), S(36))
                 ButtonOKDelete.SetBounds(S(280), bottomY, S(110), S(36))
-                Button5.SetBounds(w - S(160), bottomY, S(140), S(36))
-                LabelSaveStatus.Location = New Point(w - S(330), bottomY + S(9))
+                Dim saveTextSize As Size = TextRenderer.MeasureText(Button5.Text, Button5.Font,
+                    New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine)
+                Dim saveWidth As Integer = Math.Max(S(190), saveTextSize.Width + Button5.Padding.Horizontal + S(32))
+                Dim saveLeft As Integer = w - S(20) - saveWidth
+                Button5.SetBounds(saveLeft, bottomY, saveWidth, Math.Max(S(36), saveTextSize.Height + Button5.Padding.Vertical + S(10)))
+                LabelSaveStatus.Location = New Point(Math.Max(ButtonOKDelete.Right + S(10), saveLeft - S(170)), bottomY + S(9))
             Else
                 LabelInfoBar.Visible = True
                 DataGridView1.Visible = False
@@ -3754,8 +3766,6 @@ Public Class Form1
                                                 zipFileName,
                                                 zipTargetFolder)
                                         If plcComparison IsNot Nothing Then
-                                            Dim mailEntry As PlcDailyMailEntry = PlcDailyMailEntry.Capture(plcComparison)
-                                            If mailEntry IsNot Nothing Then plcDailyMailEntries.Add(mailEntry)
                                             WriteLog("PLC Change Intelligence | " & projectName &
                                                      " | " & plcComparison.ModifiedCount.ToString() & " geändert | " &
                                                      plcComparison.AddedCount.ToString() & " neu | " &
@@ -3768,6 +3778,8 @@ Public Class Form1
                                         ShowInfo("PLC comparison error: " & plcEx.Message, Color.OrangeRed)
                                     End Try
 
+                                    zipProjects.Add(New DailyMailZipBackup(Path.GetFullPath(zipFileName), projectName,
+                                                                          Path.GetFileName(filePath), DateTime.Now))
                                     ShowInfo(
                             " Folder zipped: " & zipFileName,
                             Color.Green
@@ -3782,13 +3794,7 @@ Public Class Form1
                         " | " &
                         DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
 
-                                If backupMode = "ZIP" OrElse backupMode = "ZIP_FOLDER" Then
-
-                                    If Not zipProjects.Contains(projectInfo) Then
-                                        zipProjects.Add(projectInfo)
-                                    End If
-
-                                ElseIf backupMode = "COPY" Then
+                                If backupMode = "COPY" Then
 
                                     If Not copyProjects.Contains(projectInfo) Then
                                         copyProjects.Add(projectInfo)
@@ -4129,20 +4135,49 @@ Public Class Form1
 
 
 
-    Private Sub DailyMailTimer_Tick(sender As Object, e As EventArgs)
-        If IstTestmodus OrElse IsDisposed OrElse Disposing OrElse updateVorbereitet <> 0 OrElse _restoreAktiv Then Return
+    Private Async Sub DailyMailTimer_Tick(sender As Object, e As EventArgs)
+        If dailyMailReportRunning OrElse Not CanCheckDailyMail() Then Return
+        dailyMailReportRunning = True
         Try
             If Not ReadBoolSetting(5, False) Then Return
-            Dim hasEvents As Boolean =
-                zipProjects.Count > 0 OrElse copyProjects.Count > 0 OrElse watchProjects.Count > 0 OrElse
-                plcDailyMailEntries.Count > 0 OrElse zipErrors.Count > 0 OrElse copyErrors.Count > 0 OrElse watchErrors.Count > 0
-            dailyMailSchedule.CheckDue(DateTime.Now, ReadSetting(16), hasEvents, AddressOf SendDailyMail, AddressOf WriteLog)
+            Dim reportEnd As DateTime = DateTime.Now
+            If Not dailyMailSchedule.IsDue(reportEnd, ReadSetting(16)) Then Return
+            Dim endUtc As DateTime = reportEnd.ToUniversalTime()
+            If Not HasDailyMailEvents() AndAlso endUtc < nextPlcHistoryProbeUtc Then Return
+
+            Dim zipCount As Integer = zipProjects.Count
+            Dim targets As List(Of String) = GetPlcChangeBackupTargets()
+            Dim startUtc As DateTime = dailyMailSchedule.PeriodStartUtc(reportEnd)
+            Dim report As PlcDailyMailReport = Await Task.Run(Function() PlcDailyMailReport.FromBackups(targets, startUtc, endUtc))
+            If Not CanCheckDailyMail() OrElse Not ReadBoolSetting(5, False) Then Return
+            ' A new ZIP completed during the history scan. Include it in the next report attempt.
+            If zipCount <> zipProjects.Count Then Return
+
+            Dim hasEvents As Boolean = HasDailyMailEvents() OrElse report.Entries.Count > 0
+            If Not hasEvents Then nextPlcHistoryProbeUtc = endUtc.AddMinutes(5)
+            dailyMailSchedule.CheckDue(reportEnd, ReadSetting(16), hasEvents,
+                                       Function() SendDailyMail(reportEnd, report), AddressOf WriteLog)
         Catch ex As Exception
             WriteLog("Daily mail scheduling error: " & ex.Message)
+        Finally
+            dailyMailReportRunning = False
         End Try
     End Sub
 
-    Private Function SendDailyMail() As Boolean
+    Private Function CanCheckDailyMail() As Boolean
+        Return Not IstTestmodus AndAlso Not IsDisposed AndAlso Not Disposing AndAlso updateVorbereitet = 0 AndAlso Not _restoreAktiv
+    End Function
+
+    Private Function HasDailyMailEvents() As Boolean
+        Return zipProjects.Count > 0 OrElse copyProjects.Count > 0 OrElse watchProjects.Count > 0 OrElse
+            zipErrors.Count > 0 OrElse copyErrors.Count > 0 OrElse watchErrors.Count > 0
+    End Function
+
+    Private Shared Function DailyMailCheckpointPath() As String
+        Return Path.Combine(Application.StartupPath, "DailyMailLastSent.state")
+    End Function
+
+    Private Function SendDailyMail(reportEnd As DateTime, plcReport As PlcDailyMailReport) As Boolean
 
         ' Im Testmodus keine E-Mails versenden
         If IstTestmodus Then Return False
@@ -4180,7 +4215,7 @@ Public Class Form1
                 mail.BodyEncoding = System.Text.Encoding.UTF8
                 mail.SubjectEncoding = System.Text.Encoding.UTF8
                 mail.Body = DailyMailLayout.Render(machineName, zipProjects, copyProjects, watchProjects,
-                                                   zipErrors, copyErrors, watchErrors, DateTime.Now, plcDailyMailEntries)
+                                                   zipErrors, copyErrors, watchErrors, reportEnd, plcReport)
 
                 ' Logs Ordner
                 Dim logFolder As String = Path.Combine(Application.StartupPath, "Logs")
@@ -4204,13 +4239,17 @@ Public Class Form1
                 smtp.Send(mail)
             End Using
 
+            Try
+                DailyMailSchedule.SaveCheckpoint(DailyMailCheckpointPath(), reportEnd)
+            Catch ex As Exception
+                WriteLog("Daily mail sent, but checkpoint could not be saved: " & ex.Message)
+            End Try
             ShowInfo(" Daily mail sent", Color.Green)
 
             ' Liste leeren nach erfolgreichem Versand
             zipProjects.Clear()
             copyProjects.Clear()
             watchProjects.Clear()
-            plcDailyMailEntries.Clear()
             zipErrors.Clear()
             copyErrors.Clear()
             watchErrors.Clear()
@@ -4280,30 +4319,32 @@ Public Class Form1
     End Sub
 
     Private Sub OpenPlcChangeIntelligence()
+        If openingPlcChangeIntelligence OrElse IsDisposed OrElse Disposing Then Return
+        openingPlcChangeIntelligence = True
         Try
-            If Not plcHistoryIndexed Then
-                IndexConfiguredPlcBackups()
-                plcHistoryIndexed = True
-            End If
-
-            If changeIntelligenceForm Is Nothing OrElse changeIntelligenceForm.IsDisposed Then
-                changeIntelligenceForm = New FrmPlcChangeIntelligence(GetPlcChangeBackupTargets())
-                AddHandler changeIntelligenceForm.FormClosed,
+            Dim window As FrmPlcChangeIntelligence = changeIntelligenceForm
+            If window Is Nothing OrElse window.IsDisposed Then
+                If Not plcHistoryIndexed Then
+                    IndexConfiguredPlcBackups()
+                    plcHistoryIndexed = True
+                End If
+                window = New FrmPlcChangeIntelligence(GetPlcChangeBackupTargets())
+                changeIntelligenceForm = window
+                AddHandler window.FormClosed,
                     Sub(sender As Object, e As FormClosedEventArgs)
-                        changeIntelligenceForm = Nothing
+                        If changeIntelligenceForm Is sender Then changeIntelligenceForm = Nothing
                     End Sub
-            Else
-                changeIntelligenceForm.RefreshSnapshots()
             End If
 
-            If Not changeIntelligenceForm.Visible Then
-                changeIntelligenceForm.Show()
-            End If
-            changeIntelligenceForm.BringToFront()
-            changeIntelligenceForm.Activate()
+            If Not window.Visible Then window.Show(Me)
+            If window.WindowState = FormWindowState.Minimized Then window.WindowState = FormWindowState.Normal
+            window.BringToFront()
+            window.Activate()
         Catch ex As Exception
             WriteLog("PLC Change Intelligence konnte nicht geöffnet werden: " & ex.Message)
             ShowInfo("PLC Change Intelligence: " & ex.Message, Color.OrangeRed)
+        Finally
+            openingPlcChangeIntelligence = False
         End Try
     End Sub
 

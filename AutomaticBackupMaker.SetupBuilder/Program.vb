@@ -167,6 +167,8 @@ Module Program
            String.Equals(fileName, "Daten.csv", StringComparison.OrdinalIgnoreCase) OrElse
            String.Equals(fileName, "camera_alarm.config", StringComparison.OrdinalIgnoreCase) OrElse
            String.Equals(fileName, "camera_alarm.state", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(fileName, "DailyMailLastSent.state", StringComparison.OrdinalIgnoreCase) OrElse
+           fileName.StartsWith("DailyMailLastSent.state.", StringComparison.OrdinalIgnoreCase) OrElse
            String.Equals(fileName, "UpdateUnterbrechung.txt", StringComparison.OrdinalIgnoreCase) Then Return True
         If normalized.StartsWith("Logs\", StringComparison.OrdinalIgnoreCase) OrElse
            normalized.StartsWith("FolderStates\", StringComparison.OrdinalIgnoreCase) OrElse

@@ -14,6 +14,7 @@ Public NotInheritable Class PlcChangeIntelligence
     Private Shared ReadOnly ProBlockDeclaration As New Regex(
         "^\s*(?:PROGRAM|FUNCTION_BLOCK|FUNCTION)\s+([A-Za-z_][A-Za-z0-9_]*)\b", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
     Private Const ProStructureKeyPrefix As String = "TYPE "
+    Private Const ProActionKeyPrefix As String = "ACTION "
     Private Shared ReadOnly ProStructureDeclaration As New Regex(
         "^\s*TYPE[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:\s*(?:\(\*[\s\S]*?\*\)\s*)*STRUCT\b",
         RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
@@ -311,18 +312,34 @@ Public NotInheritable Class PlcChangeIntelligence
         Dim addedBlocks As Integer = 0
         Dim addedStructures As Integer = 0
         Dim removedStructures As Integer = 0
+        Dim addedActions As Integer = 0
+        Dim removedActions As Integer = 0
         Dim truncated As Boolean = False
         Dim blockNames = oldLines.Keys.Union(newLines.Keys, StringComparer.OrdinalIgnoreCase).
             OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase)
         For Each blockKey As String In blockNames
             Dim isStructure As Boolean = blockKey.StartsWith(ProStructureKeyPrefix, StringComparison.Ordinal)
-            Dim blockName As String = If(isStructure, blockKey.Substring(ProStructureKeyPrefix.Length), blockKey)
+            Dim isAction As Boolean = blockKey.StartsWith(ProActionKeyPrefix, StringComparison.Ordinal)
+            Dim blockName As String = If(isAction, blockKey.Substring(ProActionKeyPrefix.Length),
+                                         If(isStructure, blockKey.Substring(ProStructureKeyPrefix.Length), blockKey))
+            If isAction Then
+                Dim owner As String = blockName.Substring(0, blockName.IndexOf("."c))
+                If Not oldLines.ContainsKey(owner) OrElse Not newLines.ContainsKey(owner) Then Continue For
+            End If
             Dim previousSource As List(Of String) = Nothing
             Dim currentSource As List(Of String) = Nothing
             oldLines.TryGetValue(blockKey, previousSource)
             newLines.TryGetValue(blockKey, currentSource)
-            If blockName.Length > 0 AndAlso (previousSource Is Nothing OrElse (isStructure AndAlso currentSource Is Nothing)) Then
-                If Not isStructure Then
+            If blockName.Length > 0 AndAlso (previousSource Is Nothing OrElse ((isStructure OrElse isAction) AndAlso currentSource Is Nothing)) Then
+                If isAction Then
+                    If previousSource Is Nothing Then
+                        addedActions += 1
+                        reportChanges.Add(New PlcReportChange(PlcReportChangeKind.ActionAdded, blockName))
+                    Else
+                        removedActions += 1
+                        reportChanges.Add(New PlcReportChange(PlcReportChangeKind.ActionRemoved, blockName))
+                    End If
+                ElseIf Not isStructure Then
                     addedBlocks += 1
                     reportChanges.Add(New PlcReportChange(PlcReportChangeKind.BlockAdded, blockName))
                 ElseIf previousSource Is Nothing Then
@@ -335,14 +352,20 @@ Public NotInheritable Class PlcChangeIntelligence
                 changedBlocks.Add(blockName)
                 comparisons.Add(New PlcProBlockComparison With {
                     .BlockName = blockName,
-                    .PreviousSource = previousSource,
-                    .CurrentSource = currentSource,
+                    .PreviousSource = ProDisplaySource(oldLines, blockKey, previousSource),
+                    .CurrentSource = ProDisplaySource(newLines, blockKey, currentSource),
                     .PreviousHighlights = New List(Of String)(),
                     .CurrentHighlights = New List(Of String)()
                 })
                 If displayed < MaximumStructuredDiffLines Then
                     body.AppendLine()
-                    If Not isStructure Then
+                    If isAction Then
+                        If previousSource Is Nothing Then
+                            body.AppendLine("+ Aktion hinzugefügt: " & blockName, "+ Action added: " & blockName)
+                        Else
+                            body.AppendLine("- Aktion entfernt: " & blockName, "- Action removed: " & blockName)
+                        End If
+                    ElseIf Not isStructure Then
                         body.AppendLine("+ Baustein hinzugefügt: " & blockName, "+ Block added: " & blockName)
                     ElseIf previousSource Is Nothing Then
                         body.AppendLine("+ Struktur hinzugefügt: " & blockName, "+ Structure added: " & blockName)
@@ -357,8 +380,8 @@ Public NotInheritable Class PlcChangeIntelligence
             End If
             Dim oldBlock = CountProLines(previousSource)
             Dim newBlock = CountProLines(currentSource)
-            Dim oldVariables = ReadProVariables(previousSource, isStructure)
-            Dim newVariables = ReadProVariables(currentSource, isStructure)
+            Dim oldVariables = ReadProVariables(If(isAction, Nothing, previousSource), isStructure)
+            Dim newVariables = ReadProVariables(If(isAction, Nothing, currentSource), isStructure)
             Dim addedVariableLines As New HashSet(Of String)(NewVariableLines(newVariables, oldVariables), StringComparer.Ordinal)
             Dim removedVariableLines As New HashSet(Of String)(NewVariableLines(oldVariables, newVariables), StringComparer.Ordinal)
 
@@ -383,8 +406,8 @@ Public NotInheritable Class PlcChangeIntelligence
                     blockChanged = True
                     If displayed < MaximumStructuredDiffLines Then
                         body.AppendLine()
-                        body.AppendLine(If(blockName.Length = 0, "Baustein nicht zugeordnet", If(isStructure, "Struktur: ", "Baustein: ") & blockName),
-                                        If(blockName.Length = 0, "Unassigned block", If(isStructure, "Structure: ", "Block: ") & blockName))
+                        body.AppendLine(If(blockName.Length = 0, "Baustein nicht zugeordnet", If(isAction, "Aktion: ", If(isStructure, "Struktur: ", "Baustein: ")) & blockName),
+                                        If(blockName.Length = 0, "Unassigned block", If(isAction, "Action: ", If(isStructure, "Structure: ", "Block: ")) & blockName))
                     End If
                 End If
                 If displayed >= MaximumStructuredDiffLines Then
@@ -403,8 +426,9 @@ Public NotInheritable Class PlcChangeIntelligence
                 displayed += 1
             Next
             If blockChanged AndAlso blockName.Length > 0 Then
-                Dim kind As PlcReportChangeKind = If(currentSource Is Nothing, PlcReportChangeKind.BlockRemoved,
-                                                      If(isStructure, PlcReportChangeKind.StructureChanged, PlcReportChangeKind.BlockChanged))
+                Dim kind As PlcReportChangeKind = If(isAction, PlcReportChangeKind.ActionChanged,
+                                                      If(currentSource Is Nothing, PlcReportChangeKind.BlockRemoved,
+                                                         If(isStructure, PlcReportChangeKind.StructureChanged, PlcReportChangeKind.BlockChanged)))
                 reportChanges.Add(New PlcReportChange(kind, blockName))
                 If currentSource IsNot Nothing Then
                     For Each name As String In newVariables.Keys.Except(oldVariables.Keys, StringComparer.OrdinalIgnoreCase)
@@ -416,8 +440,8 @@ Public NotInheritable Class PlcChangeIntelligence
                 End If
                 comparisons.Add(New PlcProBlockComparison With {
                     .BlockName = blockName,
-                    .PreviousSource = previousSource,
-                    .CurrentSource = currentSource,
+                    .PreviousSource = ProDisplaySource(oldLines, blockKey, previousSource),
+                    .CurrentSource = ProDisplaySource(newLines, blockKey, currentSource),
                     .PreviousHighlights = previousHighlights,
                     .CurrentHighlights = currentHighlights
                 })
@@ -447,6 +471,12 @@ Public NotInheritable Class PlcChangeIntelligence
             german = If(german.Length = 0, germanStructures, germanStructures & " | " & german)
             english = If(english.Length = 0, englishStructures, englishStructures & " | " & english)
         End If
+        If addedActions > 0 OrElse removedActions > 0 Then
+            Dim germanActions As String = String.Format("Aktionen: {0} neu, {1} entfernt", addedActions, removedActions)
+            Dim englishActions As String = String.Format("Actions: {0} added, {1} removed", addedActions, removedActions)
+            german = If(german.Length = 0, germanActions, germanActions & " | " & german)
+            english = If(english.Length = 0, englishActions, englishActions & " | " & english)
+        End If
         If changedBlocks.Count = 1 AndAlso changedBlocks(0).Length > 0 Then
             Dim prefix As String = changedBlocks(0) & " | "
             german = prefix & german
@@ -459,6 +489,19 @@ Public NotInheritable Class PlcChangeIntelligence
         builder.AppendText(body.ToDisplayText())
         If truncated Then builder.AppendLine("... Anzeige auf 5000 Einträge begrenzt ...", "... Display limited to 5000 entries ...")
         Return builder.ToDisplayText()
+    End Function
+
+    Private Shared Function ProDisplaySource(blocks As Dictionary(Of String, List(Of String)), key As String,
+                                            source As List(Of String)) As List(Of String)
+        If source Is Nothing OrElse key.Contains(" "c) Then Return source
+        Dim prefix As String = ProActionKeyPrefix & key & "."
+        Dim combined As New List(Of String)(source)
+        For Each item In blocks
+            If Not item.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) OrElse item.Value.Count = 0 Then Continue For
+            combined.Add(String.Empty)
+            combined.AddRange(item.Value)
+        Next
+        Return combined
     End Function
 
     Private Shared Function CountProLines(source As List(Of String)) As Dictionary(Of String, Integer)
@@ -526,7 +569,9 @@ Public NotInheritable Class PlcChangeIntelligence
         If data Is Nothing OrElse data.Length < 8 OrElse Encoding.ASCII.GetString(data, 0, 8) <> "CoDeSys+" Then Return result
 
         Dim textEncoding As Encoding = Encoding.GetEncoding(1252)
-        Dim blockOwners As New Dictionary(Of Integer, String)()
+        Dim blockOwners As New Dictionary(Of Integer, List(Of KeyValuePair(Of Integer, String)))()
+        Dim declarations As New List(Of KeyValuePair(Of Integer, String))()
+        Dim unassigned As New List(Of KeyValuePair(Of Integer, String))()
         Dim offset As Integer = 8
         Dim implementationOffset As Integer = -1
         Dim precedingBlockName As String = Nothing
@@ -542,12 +587,11 @@ Public NotInheritable Class PlcChangeIntelligence
             Dim contentText As String = textEncoding.GetString(data, start, length)
             Dim declaration As Match = ProBlockDeclaration.Match(contentText)
             Dim blockName As String = If(offset = implementationOffset, precedingBlockName, String.Empty)
-            If blockName.Length = 0 AndAlso Not declaration.Success Then
-                blockName = FindProActionOwner(data, offset, blockOwners)
-            End If
+            Dim recordOffset As Integer = offset
             offset = start + length
             If declaration.Success Then
                 blockName = declaration.Groups(1).Value
+                declarations.Add(New KeyValuePair(Of Integer, String)(recordOffset, blockName))
                 RecordProBlockOwner(data, start, textEncoding.GetBytes(blockName), blockName, blockOwners)
                 ' Legacy projects place a one-byte marker between declaration and implementation.
                 If offset < data.Length AndAlso (data(offset) = &HA OrElse data(offset) = &H12) Then
@@ -560,26 +604,98 @@ Public NotInheritable Class PlcChangeIntelligence
                 If structureDeclaration.Success Then blockName = ProStructureKeyPrefix & structureDeclaration.Groups(1).Value
             End If
 
-            Dim blockLines As List(Of String) = Nothing
-            If Not result.TryGetValue(blockName, blockLines) Then
-                blockLines = New List(Of String)()
-                result.Add(blockName, blockLines)
+            If blockName.Length = 0 Then
+                unassigned.Add(New KeyValuePair(Of Integer, String)(recordOffset, contentText))
             Else
-                blockLines.Add(String.Empty)
+                AddProText(result, blockName, contentText)
             End If
-            Using reader As New StringReader(contentText)
-                Dim line As String = reader.ReadLine()
-                While line IsNot Nothing
-                    blockLines.Add(line)
-                    line = reader.ReadLine()
-                End While
-            End Using
         End While
+        Dim actionTree = ReadProActionTree(data, textEncoding, declarations)
+        Dim actionRanges = ReadProActions(data, textEncoding, blockOwners, declarations, actionTree, result)
+        Dim actionIndex As Integer = 0
+        For Each item In unassigned
+            While actionIndex < actionRanges.Count AndAlso item.Key >= actionRanges(actionIndex).Value
+                actionIndex += 1
+            End While
+            If actionIndex < actionRanges.Count AndAlso item.Key >= actionRanges(actionIndex).Key Then Continue For
+            AddProText(result, String.Empty, item.Value)
+        Next
         Return result
     End Function
 
+    Private Shared Function ReadProActionTree(data As Byte(), textEncoding As Encoding,
+                                              declarations As List(Of KeyValuePair(Of Integer, String))) As Dictionary(Of String, List(Of String))
+        Dim tree As New Dictionary(Of String, List(Of String))(StringComparer.OrdinalIgnoreCase)
+        If declarations.Count = 0 Then Return tree
+
+        ' The project tree follows the POU records and lists each program's action children by name.
+        Dim tailStart As Integer = declarations(declarations.Count - 1).Key
+        Dim tail As String = textEncoding.GetString(data, tailStart, data.Length - tailStart)
+        For Each parent As String In declarations.Select(Function(item) item.Value).Distinct(StringComparer.OrdinalIgnoreCase)
+            Dim searchEnd As Integer = tail.Length - 1
+            While searchEnd >= 0
+                Dim relativeStart As Integer = tail.LastIndexOf(parent, searchEnd, StringComparison.Ordinal)
+                If relativeStart < 0 Then Exit While
+                Dim nameStart As Integer = tailStart + relativeStart
+                If nameStart >= 4 AndAlso BitConverter.ToInt32(data, nameStart - 4) = parent.Length Then
+                    Dim children = ReadProTreeChildren(data, textEncoding, nameStart + parent.Length)
+                    If children IsNot Nothing Then
+                        tree.Add(parent, children)
+                        Exit While
+                    End If
+                End If
+                searchEnd = relativeStart - 1
+            End While
+        Next
+        Return tree
+    End Function
+
+    Private Shared Function ReadProTreeChildren(data As Byte(), textEncoding As Encoding, header As Integer) As List(Of String)
+        If header > data.Length - 16 Then Return Nothing
+        Dim count As Integer = BitConverter.ToInt32(data, header)
+        If count <= 0 OrElse count > 4096 OrElse BitConverter.ToInt32(data, header + 4) <> 0 OrElse
+           BitConverter.ToUInt16(data, header + 8) <> 0 OrElse BitConverter.ToInt32(data, header + 10) <> 1 OrElse
+           BitConverter.ToUInt16(data, header + 14) <> 1 Then Return Nothing
+
+        Dim children As New List(Of String)(count)
+        Dim offset As Integer = header + 16
+        For childIndex As Integer = 0 To count - 1
+            If offset > data.Length - 24 Then Return Nothing
+            Dim length As Integer = BitConverter.ToInt32(data, offset)
+            Dim nameStart As Integer = offset + 4
+            If length <= 0 OrElse length > 255 OrElse length > data.Length - nameStart - 20 Then Return Nothing
+            Dim nameEnd As Integer = nameStart + length
+            For position As Integer = nameStart To nameEnd - 1
+                If Not IsProIdentifierByte(data(position)) Then Return Nothing
+            Next
+            If BitConverter.ToUInt16(data, nameEnd) <> 0 OrElse BitConverter.ToInt32(data, nameEnd + 2) <= 0 OrElse
+               BitConverter.ToUInt16(data, nameEnd + 18) <> If(childIndex < count - 1, 1, 0) Then Return Nothing
+
+            children.Add(textEncoding.GetString(data, nameStart, length))
+            offset = nameEnd + 20
+        Next
+        Return children
+    End Function
+
+    Private Shared Sub AddProText(blocks As Dictionary(Of String, List(Of String)), key As String, text As String)
+        Dim lines As List(Of String) = Nothing
+        If Not blocks.TryGetValue(key, lines) Then
+            lines = New List(Of String)()
+            blocks.Add(key, lines)
+        ElseIf lines.Count > 0 AndAlso text.Length > 0 Then
+            lines.Add(String.Empty)
+        End If
+        Using reader As New StringReader(text)
+            Dim line As String = reader.ReadLine()
+            While line IsNot Nothing
+                lines.Add(line)
+                line = reader.ReadLine()
+            End While
+        End Using
+    End Sub
+
     Private Shared Sub RecordProBlockOwner(data As Byte(), sourceStart As Integer, nameBytes As Byte(),
-                                           blockName As String, owners As Dictionary(Of Integer, String))
+                                           blockName As String, owners As Dictionary(Of Integer, List(Of KeyValuePair(Of Integer, String))))
         ' The object header preceding a declaration contains the stored name and its owner identifier.
         For position As Integer = sourceStart - nameBytes.Length - 10 To Math.Max(4, sourceStart - 128) Step -1
             Dim trailer As Integer = position + nameBytes.Length
@@ -595,31 +711,92 @@ Public NotInheritable Class PlcChangeIntelligence
             If Not matches Then Continue For
 
             Dim identifier As Integer = BitConverter.ToInt32(data, trailer + 2)
-            Dim existing As String = Nothing
-            If owners.TryGetValue(identifier, existing) AndAlso Not String.Equals(existing, blockName, StringComparison.OrdinalIgnoreCase) Then
-                owners(identifier) = String.Empty
-            Else
-                owners(identifier) = blockName
+            Dim locations As List(Of KeyValuePair(Of Integer, String)) = Nothing
+            If Not owners.TryGetValue(identifier, locations) Then
+                locations = New List(Of KeyValuePair(Of Integer, String))()
+                owners.Add(identifier, locations)
             End If
+            locations.Add(New KeyValuePair(Of Integer, String)(position, blockName))
             Return
         Next
     End Sub
 
-    Private Shared Function FindProActionOwner(data As Byte(), sourceOffset As Integer, owners As Dictionary(Of Integer, String)) As String
-        ' Action records carry the parent identifier after their length-prefixed name.
-        If sourceOffset < 12 OrElse data(sourceOffset - 7) <> 0 OrElse data(sourceOffset - 6) <> 8 OrElse
-           (data(sourceOffset - 1) <> &HA AndAlso data(sourceOffset - 1) <> &H12) Then Return String.Empty
+    Private Shared Function ReadProActions(data As Byte(), textEncoding As Encoding,
+                                           owners As Dictionary(Of Integer, List(Of KeyValuePair(Of Integer, String))),
+                                           declarations As List(Of KeyValuePair(Of Integer, String)),
+                                           actionTree As Dictionary(Of String, List(Of String)),
+                                           blocks As Dictionary(Of String, List(Of String))) As List(Of KeyValuePair(Of Integer, Integer))
+        Dim ranges As New List(Of KeyValuePair(Of Integer, Integer))()
+        If owners.Count = 0 AndAlso actionTree.Count = 0 Then Return ranges
+        Dim treeParents = actionTree.SelectMany(Function(branch) branch.Value.Select(Function(action) New KeyValuePair(Of String, String)(action, branch.Key))).
+            ToLookup(Function(item) item.Key, Function(item) item.Value, StringComparer.OrdinalIgnoreCase)
+        Dim declarationIndex As Integer = -1
 
-        Dim owner As String = Nothing
-        If Not owners.TryGetValue(BitConverter.ToInt32(data, sourceOffset - 5), owner) Then Return String.Empty
+        ' Check the action header, rather than searching only for printable source.
+        ' The length-prefixed name is followed by its parent ID, a language marker and a payload length.
+        Dim nameEnd As Integer = 12
+        While nameEnd <= data.Length - 11
+            If data(nameEnd) <> 0 OrElse data(nameEnd + 1) <> 8 OrElse
+               (data(nameEnd + 6) <> &HA AndAlso data(nameEnd + 6) <> &H12) Then
+                nameEnd += 1
+                Continue While
+            End If
+            Dim nameStart As Integer = nameEnd
+            While nameStart > 4 AndAlso IsProIdentifierByte(data(nameStart - 1))
+                nameStart -= 1
+            End While
+            Dim lengthOffset As Integer = nameEnd + 7
+            Dim sourceStart As Integer = lengthOffset + 4
+            Dim sourceLength As Integer = BitConverter.ToInt32(data, lengthOffset)
+            If nameStart = nameEnd OrElse BitConverter.ToInt32(data, nameStart - 4) <> nameEnd - nameStart OrElse
+               sourceLength < 0 OrElse sourceLength > data.Length - sourceStart Then
+                nameEnd += 1
+                Continue While
+            End If
 
-        Dim nameEnd As Integer = sourceOffset - 7
-        Dim nameStart As Integer = nameEnd
-        While nameStart > 4 AndAlso IsProIdentifierByte(data(nameStart - 1))
-            nameStart -= 1
+            Dim actionName As String = textEncoding.GetString(data, nameStart, nameEnd - nameStart)
+            While declarationIndex + 1 < declarations.Count AndAlso declarations(declarationIndex + 1).Key < nameStart
+                declarationIndex += 1
+            End While
+            Dim nearbyOwner As String = If(declarationIndex >= 0, declarations(declarationIndex).Value, String.Empty)
+            Dim candidates = treeParents(actionName)
+            Dim owner As String = Nothing
+            ' A stored source record can outlive its tree entry. A reused binary ID
+            ' must not make such a record appear under another POU.
+            Dim missingFromTree As Boolean = actionTree.ContainsKey(nearbyOwner) AndAlso Not candidates.Any()
+            If candidates.Contains(nearbyOwner, StringComparer.OrdinalIgnoreCase) Then
+                owner = nearbyOwner
+            ElseIf candidates.Count() = 1 Then
+                owner = candidates.First()
+            ElseIf Not missingFromTree Then
+                Dim locations As List(Of KeyValuePair(Of Integer, String)) = Nothing
+                If owners.TryGetValue(BitConverter.ToInt32(data, nameEnd + 2), locations) Then
+                    owner = If(locations.Count = 1, locations(0).Value,
+                               locations.LastOrDefault(Function(location) location.Key < nameStart).Value)
+                End If
+                If Not String.IsNullOrEmpty(owner) AndAlso actionTree.ContainsKey(owner) AndAlso
+                   Not candidates.Contains(owner, StringComparer.OrdinalIgnoreCase) Then owner = Nothing
+            End If
+
+            If String.IsNullOrEmpty(owner) AndAlso Not actionTree.ContainsKey(nearbyOwner) Then
+                nameEnd += 1
+                Continue While
+            End If
+            If Not String.IsNullOrEmpty(owner) Then
+                Dim content As String = If(IsProTextBlock(data, sourceStart, sourceLength, False),
+                                            textEncoding.GetString(data, sourceStart, sourceLength), String.Empty)
+                AddProText(blocks, ProActionKeyPrefix & owner & "." & actionName, content)
+            End If
+            nameEnd = sourceStart + sourceLength
+            ranges.Add(New KeyValuePair(Of Integer, Integer)(lengthOffset, nameEnd))
         End While
-        If nameStart = nameEnd OrElse BitConverter.ToInt32(data, nameStart - 4) <> nameEnd - nameStart Then Return String.Empty
-        Return owner
+        For Each branch In actionTree
+            For Each actionName As String In branch.Value
+                Dim key As String = ProActionKeyPrefix & branch.Key & "." & actionName
+                If Not blocks.ContainsKey(key) Then AddProText(blocks, key, String.Empty)
+            Next
+        Next
+        Return ranges
     End Function
 
     Private Shared Function IsProIdentifierByte(value As Byte) As Boolean
@@ -627,7 +804,7 @@ Public NotInheritable Class PlcChangeIntelligence
             (value >= 65 AndAlso value <= 90) OrElse (value >= 97 AndAlso value <= 122)
     End Function
 
-    Private Shared Function IsProTextBlock(data As Byte(), start As Integer, length As Integer) As Boolean
+    Private Shared Function IsProTextBlock(data As Byte(), start As Integer, length As Integer, Optional requireNewline As Boolean = True) As Boolean
         Dim newlines As Integer = 0
         For index As Integer = start To start + length - 1
             Dim value As Byte = data(index)
@@ -637,7 +814,7 @@ Public NotInheritable Class PlcChangeIntelligence
                 Return False
             End If
         Next
-        Return newlines > 0
+        Return Not requireNewline OrElse newlines > 0
     End Function
 
     Private Shared Function BuildTpyDiff(oldZipPath As String, newZipPath As String,
@@ -1078,12 +1255,15 @@ End Class
 Friend Enum PlcReportChangeKind
     BlockAdded
     BlockRemoved
+    ActionAdded
+    ActionRemoved
     StructureAdded
     StructureRemoved
     VariableAdded
     VariableRemoved
     VariableTypeChanged
     BlockChanged
+    ActionChanged
     StructureChanged
 End Enum
 

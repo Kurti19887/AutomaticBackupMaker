@@ -500,6 +500,10 @@ Partial Public Class FrmPlcChangeIntelligence
             pane.Text = Localize("Baustein in dieser Sicherung nicht vorhanden.", "This block is not present in this backup.")
             Return
         End If
+        If lines.Count = 0 Then
+            pane.Text = Localize("Kein lesbarer Code vorhanden.", "No readable code available.")
+            Return
+        End If
 
         pane.Text = String.Join(vbLf, lines)
         Dim changed As New HashSet(Of String)(highlights, StringComparer.Ordinal)

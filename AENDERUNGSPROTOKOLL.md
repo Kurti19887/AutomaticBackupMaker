@@ -1,4 +1,45 @@
-﻿## Version 5.5.62.0 – PLC-Vergleich ohne Fensteröffnung (29.11.2026)
+﻿## Version 5.5.70.0 – PLC-Änderungen je ZIP-Sicherung in der Daily Mail (29.11.2026)
+
+- Unter jeder PLC-Sicherung im Berichtszeitraum steht der Vergleich mit der unmittelbar vorherigen ZIP desselben Projekts und Quellpfads.
+- Die erste ZIP im Zeitraum verwendet bei vorhandener Historie den letzten Stand vor dem Zeitraum. Ohne früheren Stand wird die ZIP als erste PLC-Sicherung angezeigt.
+- Die Zeitraumübersicht bleibt im Abschnitt PLC Change Intelligence verfügbar.
+
+## Version 5.5.69.0 – Ressourcenliste im PLC-Variablenvergleich (29.11.2026)
+
+- Im TPY-Vergleich steht die Ressourcenliste bei globalen Variablen, wenn sie sich aus dem zugehörigen PRO-Projekt eindeutig ermitteln lässt.
+- Bei entfernten Variablen verwendet der Vergleich die vorherige Sicherung. Bei Typänderungen wird jede Seite aus der jeweiligen Sicherung zugeordnet.
+- Die Daily Mail übernimmt den Ressourcennamen bei erkannten Variablenänderungen.
+
+## Version 5.5.68.0 – Eigener Abschnitt für neue PLC-Bausteine (29.11.2026)
+
+- Der PRO-Vergleich zeigt neu hinzugefügte Bausteine unter „Neue Bausteine“ oberhalb der Codeänderungen, damit einzelne Einträge eindeutig zugeordnet sind.
+
+## Version 5.5.67.0 – Gelöschte TwinCAT-Aktionen im PLC-Vergleich (29.11.2026)
+
+- Der Vergleich ordnet Aktionen anhand des gespeicherten Projektbaums ihrem Baustein zu.
+- Entfernte Aktionen erscheinen als einzelner Eintrag mit Baustein- und Aktionsnamen im PLC-Vergleich und in der Daily Mail.
+
+## Version 5.5.66.0 – Vollständige Beschriftung der Speichern-Schaltfläche (29.11.2026)
+
+- Die Projektverwaltung bemisst die grüne Schaltfläche nach der Beschriftung und der Schriftgröße. Beim Sprachwechsel wird der Platz neu berechnet.
+
+## Version 5.5.65.0 – TwinCAT-Aktionen im PLC-Vergleich (29.11.2026)
+
+- Hinzugefügte, entfernte und lesbar geänderte Aktionen erscheinen mit dem Namen ihres übergeordneten Bausteins im PLC-Vergleich und in der Daily Mail.
+- Leere Aktionen werden anhand ihres gespeicherten Namens erkannt.
+
+## Version 5.5.64.0 – Ein Fenster für PLC Change Intelligence (29.11.2026)
+
+- Weitere Klicks bringen das vorhandene Fenster nach vorne. Die aktuelle Auswahl und das angezeigte Vergleichsergebnis bleiben erhalten.
+- Nach dem Schließen kann das Fenster aus der Hauptmaske erneut geöffnet werden.
+
+## Version 5.5.63.0 – PLC-Vergleich pro Berichtszeitraum (29.11.2026)
+
+- Die Daily Mail vergleicht je SPS die letzte ZIP vor dem Berichtszeitraum mit der neuesten ZIP im Zeitraum und nennt beide Stände.
+- Der Zeitraum beginnt am gespeicherten Ende des letzten erfolgreich versendeten Berichts. Ohne gespeicherten Versand verwendet die erste Mail die letzten 24 Stunden.
+- Der PLC-Bericht verwendet die ZIP-Historie und kann sie auch nach einem Neustart auswerten.
+
+## Version 5.5.62.0 – PLC-Vergleich ohne Fensteröffnung (29.11.2026)
 
 - Automatische PLC-Vergleiche erfassen Änderungen für Historie und Daily Mail, ohne das Vergleichsfenster zu öffnen oder einen geöffneten Vergleich zu überschreiben.
 - PLC Change Intelligence wird über die Schaltfläche in der Hauptmaske geöffnet.
