@@ -53,6 +53,18 @@ Namespace My
                 Return defaultInstance
             End Get
         End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(), _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(), _
+         Global.System.Configuration.DefaultSettingValueAttribute("DE")> _
+        Public Property PlcChangeLanguage As String
+            Get
+                Return CStr(Me("PlcChangeLanguage"))
+            End Get
+            Set(value As String)
+                Me("PlcChangeLanguage") = value
+            End Set
+        End Property
     End Class
 End Namespace
 

@@ -5,6 +5,7 @@ Imports System.Net.NetworkInformation
 Imports System.Runtime.InteropServices
 Imports Microsoft.Win32
 Imports System.Diagnostics
+Imports System.Configuration
 
 Public Class Form1
 
@@ -34,6 +35,10 @@ Public Class Form1
     Private Const PBST_PAUSED As Integer = 3
     Private WatchDelaySeconds As Integer = 5
     Private WithEvents ButtonConfiguration As New Button()
+    Private ButtonPlcChanges As Button = Nothing
+    Private plcChangeToolTip As ToolTip = Nothing
+    Private changeIntelligenceForm As FrmPlcChangeIntelligence = Nothing
+    Private plcHistoryIndexed As Boolean = False
     Private configForm As Configuration
     Private helpForm As FrmHelp
     Private logbookForm As FrmLogbook
@@ -97,14 +102,22 @@ Public Class Form1
     Private dashboardZipValue As Label = Nothing
     Private dashboardCopyValue As Label = Nothing
     Private dashboardWatchValue As Label = Nothing
+    Private dashboardCountRefreshRunning As Boolean
+    Private dashboardCountRefreshPending As Boolean
     Private ButtonLogout As Button = Nothing
     Private ButtonMinimize As Button = Nothing
+    Private ButtonGerman As Button
+    Private ButtonEnglish As Button
+    Private dashboardEnglish As Boolean
+    Private accessStatusGerman As String
+    Private accessStatusEnglish As String
     Private dailyTimer As New Timer()
     Private outputString As String
     Private stunde, minute, sekunde As Integer
     Private zipProjects As New List(Of String)
     Private copyProjects As New List(Of String)
     Private watchProjects As New List(Of String)
+    Private ReadOnly plcDailyMailEntries As New List(Of PlcDailyMailEntry)
     Private zipErrors As New List(Of String)
     Private copyErrors As New List(Of String)
     Private watchErrors As New List(Of String)
@@ -221,7 +234,7 @@ Public Class Form1
         NotifyIcon1.Visible = True
         NotifyIcon1.Text = "Automatic Backup Maker"
 
-        LabelTime.Text = "ACCESS EXPIRED"
+        SetAccessStatus("ZUGRIFF ABGELAUFEN", "ACCESS EXPIRED")
             LabelTime.Visible = True
         LabelTime.ForeColor = Color.FromArgb(255, 138, 128)
         'Button1.Enabled = False
@@ -329,12 +342,13 @@ Public Class Form1
 
         ShowInfo(" program was restarted ", Color.Green)
         IndustrialTheme.ApplyMain(Me)
+        IndustrialTheme.Primary(ButtonPlcChanges)
+        ApplyDashboardLanguage()
         ' Einheitliches Anwendungssymbol in der Benachrichtigungsleiste.
         ApplyBackupMakerIcon()
 
         ' Configuration button is part of the main window, not the tray menu.
         ButtonConfiguration.Name = "ButtonConfiguration"
-        ButtonConfiguration.Text = "Config"
         ButtonConfiguration.FlatStyle = FlatStyle.Flat
         ButtonConfiguration.FlatAppearance.BorderColor = Color.FromArgb(215, 223, 231)
         ButtonConfiguration.BackColor = IndustrialTheme.Blue
@@ -2244,12 +2258,13 @@ Public Class Form1
             Dim secondsLeft As Integer = CInt(Math.Max(0, Math.Min(ProgressBarTime.Maximum, remaining.TotalSeconds)))
             ProgressBarTime.Value = ProgressBarTime.Maximum - secondsLeft
             ' Zeit anzeigen (doppelte Anführungszeichen entfernt)
-            LabelTime.Text = "ACCESS EXPIRES IN: " & remaining.Minutes.ToString("00") & ":" & remaining.Seconds.ToString("00")
+            Dim countdown As String = remaining.Minutes.ToString("00") & ":" & remaining.Seconds.ToString("00")
+            SetAccessStatus("ZUGRIFF ENDET IN: " & countdown, "ACCESS EXPIRES IN: " & countdown)
             LabelTime.Visible = True
         Else
             If PasswordProtectionEnabled() Then
                 LockForPasswordEntry(False)
-                LabelTime.Text = "ACCESS EXPIRED - ENTER PASSWORD"
+                SetAccessStatus("ZUGRIFF ABGELAUFEN – PASSWORT EINGEBEN", "ACCESS EXPIRED - ENTER PASSWORD")
                 DataGridView1.BackColor = SystemColors.Window
                 DataGridView1.ForeColor = Color.Black
                 Me.Hide()
@@ -2375,7 +2390,7 @@ Public Class Form1
 
     Private Sub EnsureRestoreForm()
         If restoreForm Is Nothing OrElse restoreForm.IsDisposed Then
-            restoreForm = New FormRestore(DataGridView1)
+            restoreForm = New FormRestore(DataGridView1, AddressOf SetDashboardLanguage)
             restoreForm.ClientSize = Me.ClientSize
         End If
         restoreForm.PrepareForFirstDisplay(Me.ClientSize)
@@ -2410,7 +2425,7 @@ Public Class Form1
 
         If String.IsNullOrWhiteSpace(storedPassword) Then
             TextBoxPassword.Clear()
-            LabelTime.Text = "PASSWORD NOT CONFIGURED"
+            SetAccessStatus("PASSWORT NICHT EINGERICHTET", "PASSWORD NOT CONFIGURED")
             LabelTime.ForeColor = IndustrialTheme.Danger
             LabelTime.Visible = True
             ShowInfo("Password protection is enabled but no password is configured.", Color.Red)
@@ -2423,7 +2438,7 @@ Public Class Form1
             ShowInfo(" password accepted ", Color.Green)
         Else
             TextBoxPassword.Clear()
-            LabelTime.Text = "INCORRECT PASSWORD - TRY AGAIN"
+            SetAccessStatus("FALSCHES PASSWORT – ERNEUT VERSUCHEN", "INCORRECT PASSWORD - TRY AGAIN")
             LabelTime.ForeColor = IndustrialTheme.Danger
             LabelTime.Visible = True
             ShowInfo("Incorrect password. Please try again.", Color.Red)
@@ -2463,7 +2478,7 @@ Public Class Form1
         HideProjectAdministration(False)
         RestoreMainWindowSize()
         TextBoxPassword.Clear()
-        LabelTime.Text = "ENTER PASSWORD AND PRESS ENTER"
+        SetAccessStatus("PASSWORT EINGEBEN UND BESTÄTIGEN", "ENTER PASSWORD AND PRESS ENTER")
         LabelTime.ForeColor = IndustrialTheme.Warning
         LabelTime.Visible = True
         TextBoxPassword.Visible = True
@@ -2484,7 +2499,7 @@ Public Class Form1
         ProgressBarTime.Value = 0
         SetProtectedControlsEnabled(True)
         TextBoxPassword.Clear()
-        LabelTime.Text = "PASSWORD PROTECTION: OFF"
+        SetAccessStatus("PASSWORTSCHUTZ: AUS", "PASSWORD PROTECTION: OFF")
         LabelTime.ForeColor = IndustrialTheme.Muted
         LabelTime.Visible = True
     End Sub
@@ -2498,7 +2513,7 @@ Public Class Form1
         Timer1.Stop()
         Timer1.Start()
         TextBoxPassword.Clear()
-        LabelTime.Text = "ACCESS GRANTED"
+        SetAccessStatus("ZUGRIFF FREIGEGEBEN", "ACCESS GRANTED")
         LabelTime.ForeColor = IndustrialTheme.Success
         LabelTime.Visible = True
     End Sub
@@ -2917,15 +2932,29 @@ Public Class Form1
         AddHandler ButtonMinimize.Click, AddressOf ButtonMinimize_Click
         dashboardHeader.Controls.Add(ButtonMinimize)
 
+        ButtonGerman = IndustrialTheme.CreateLanguageButton("DE", "Deutsch", False, AddressOf SetDashboardLanguage)
+        ButtonEnglish = IndustrialTheme.CreateLanguageButton("EN", "English", True, AddressOf SetDashboardLanguage)
+        dashboardHeader.Controls.Add(ButtonGerman)
+        dashboardHeader.Controls.Add(ButtonEnglish)
+
+        ButtonPlcChanges = New Button With {.Name = "ButtonPlcChanges", .TabStop = False}
+        IndustrialTheme.Primary(ButtonPlcChanges)
+        AddHandler ButtonPlcChanges.Click, AddressOf ButtonPlcChanges_Click
+        Me.Controls.Add(ButtonPlcChanges)
+        ButtonPlcChanges.BringToFront()
+        plcChangeToolTip = New ToolTip(components)
+        plcChangeToolTip.SetToolTip(ButtonGerman, "Deutsch")
+        plcChangeToolTip.SetToolTip(ButtonEnglish, "English")
+
         AddHandler dashboardHeader.MouseDown, AddressOf DashboardHeader_MouseDown
         AddHandler dashboardTitle.MouseDown, AddressOf DashboardHeader_MouseDown
         AddHandler dashboardSubtitle.MouseDown, AddressOf DashboardHeader_MouseDown
 
         Me.Controls.Add(dashboardSectionTitle)
 
-        dashboardZipCard = CreateDashboardCard("ZIP BACKUP", "Compressed project archives", dashboardZipValue)
-        dashboardCopyCard = CreateDashboardCard("COPY BACKUP", "Direct file and folder copies", dashboardCopyValue)
-        dashboardWatchCard = CreateDashboardCard("WATCH", "Automatic folder monitoring", dashboardWatchValue)
+        dashboardZipCard = CreateDashboardCard(dashboardZipValue)
+        dashboardCopyCard = CreateDashboardCard(dashboardCopyValue)
+        dashboardWatchCard = CreateDashboardCard(dashboardWatchValue)
         Me.Controls.Add(dashboardZipCard)
         Me.Controls.Add(dashboardCopyCard)
         Me.Controls.Add(dashboardWatchCard)
@@ -2934,10 +2963,68 @@ Public Class Form1
         dashboardWatchCard.SendToBack()
         dashboardHeader.SendToBack()
         dashboardNavigation.SendToBack()
+        ApplyDashboardLanguage()
         RefreshDashboardCounts()
     End Sub
 
-    Private Function CreateDashboardCard(title As String, description As String, ByRef valueLabel As Label) As Panel
+    Private Sub SetDashboardLanguage(code As String)
+        If String.Equals(My.Settings.PlcChangeLanguage, code, StringComparison.OrdinalIgnoreCase) Then Return
+        My.Settings.PlcChangeLanguage = code
+        ApplyDashboardLanguage()
+        If changeIntelligenceForm IsNot Nothing AndAlso Not changeIntelligenceForm.IsDisposed Then
+            changeIntelligenceForm.ApplyLanguagePreference()
+        End If
+        If restoreForm IsNot Nothing AndAlso Not restoreForm.IsDisposed Then
+            restoreForm.ApplyLanguagePreference()
+        End If
+        Try
+            My.Settings.Save()
+        Catch ex As ConfigurationErrorsException
+            MessageBox.Show(Me, DashboardText("Die Sprachauswahl konnte nicht gespeichert werden.", "The language preference could not be saved."),
+                            Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End Try
+    End Sub
+
+    Private Function DashboardText(german As String, english As String) As String
+        Return If(dashboardEnglish, english, german)
+    End Function
+
+    Private Sub SetAccessStatus(german As String, english As String)
+        accessStatusGerman = german
+        accessStatusEnglish = english
+        LabelTime.Text = DashboardText(german, english)
+    End Sub
+
+    Private Sub ApplyDashboardLanguage()
+        dashboardEnglish = String.Equals(My.Settings.PlcChangeLanguage, "EN", StringComparison.OrdinalIgnoreCase)
+        dashboardSubtitle.Text = DashboardText("SICHERUNGSVERWALTUNG", "BACKUP MANAGEMENT SYSTEM") & "  |  VERSION " & ErmittleProgrammVersion().ToString()
+        dashboardSectionTitle.Text = DashboardText("SICHERUNGSÜBERSICHT", "BACKUP OVERVIEW")
+        ButtonHelp.Text = DashboardText("Hilfe", "Help")
+        ButtonLogbook.Text = DashboardText("Protokoll", "Logbook")
+        ButtonBackupFolder.Text = DashboardText("Sicherungsordner", "Backup folder")
+        ButtonRestore.Text = DashboardText("Wiederherstellen", "Restore")
+        ButtonPlcChanges.Text = "PLC Change Intelligence"
+        ButtonConfiguration.Text = DashboardText("Konfiguration", "Configuration")
+        Button2.Text = DashboardText("Projekte", "Projects")
+        Button3.Text = DashboardText("Projekt hinzufügen", "Add project")
+        Button4.Text = DashboardText("Löschen", "Delete")
+        Button5.Text = DashboardText("Änderungen speichern", "Save changes")
+        ButtonOKDelete.Text = DashboardText("Bestätigen", "Confirm")
+        ButtonLogout.Text = DashboardText("ABMELDEN", "LOG OUT")
+        If accessStatusEnglish IsNot Nothing Then LabelTime.Text = DashboardText(accessStatusGerman, accessStatusEnglish)
+        plcChangeToolTip.SetToolTip(ButtonPlcChanges, DashboardText("PLC Change Intelligence – Sicherungen vergleichen", "PLC Change Intelligence – compare backups"))
+        dashboardZipCard.Controls("DashboardCardTitle").Text = DashboardText("ZIP-SICHERUNG", "ZIP BACKUP")
+        dashboardZipCard.Controls("DashboardCardDescription").Text = DashboardText("Vorhandene ZIP-Sicherungen", "Available ZIP backups")
+        dashboardCopyCard.Controls("DashboardCardTitle").Text = DashboardText("DATEIKOPIE", "COPY BACKUP")
+        dashboardCopyCard.Controls("DashboardCardDescription").Text = DashboardText("Vorhandene Dateikopien", "Available backup copies")
+        dashboardWatchCard.Controls("DashboardCardTitle").Text = "WATCH"
+        dashboardWatchCard.Controls("DashboardCardDescription").Text = DashboardText("Gesicherte CSV- und TXT-Dateien", "Backed-up CSV and TXT files")
+
+        IndustrialTheme.StyleLanguageButton(ButtonGerman, Not dashboardEnglish, dashboardEnglish)
+        IndustrialTheme.StyleLanguageButton(ButtonEnglish, dashboardEnglish, dashboardEnglish)
+    End Sub
+
+    Private Function CreateDashboardCard(ByRef valueLabel As Label) As Panel
         Dim card As New Panel With {
             .BackColor = Color.White,
             .BorderStyle = BorderStyle.FixedSingle,
@@ -2945,7 +3032,7 @@ Public Class Form1
         }
         Dim accent As New Panel With {.BackColor = IndustrialTheme.Blue, .Location = New Point(0, 0), .Size = New Size(5, 118)}
         Dim titleLabel As New Label With {
-            .Name = "DashboardCardTitle", .Text = title, .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold),
+            .Name = "DashboardCardTitle", .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold),
             .ForeColor = IndustrialTheme.Muted, .Location = New Point(20, 13),
             .Size = New Size(230, 22), .BackColor = Color.Transparent
         }
@@ -2955,7 +3042,7 @@ Public Class Form1
             .Size = New Size(110, 42), .BackColor = Color.Transparent
         }
         Dim descLabel As New Label With {
-            .Name = "DashboardCardDescription", .Text = description, .Font = New Font("Segoe UI", 8.5F, FontStyle.Regular),
+            .Name = "DashboardCardDescription", .Font = New Font("Segoe UI", 8.5F, FontStyle.Regular),
             .ForeColor = IndustrialTheme.Muted, .Location = New Point(20, 84),
             .Size = New Size(260, 20), .BackColor = Color.Transparent
         }
@@ -2966,26 +3053,49 @@ Public Class Form1
         Return card
     End Function
 
-    Private Sub RefreshDashboardCounts()
-        If dashboardZipValue Is Nothing Then Return
-        Dim zipCount As Integer = 0
-        Dim copyCount As Integer = 0
-        Dim watchCount As Integer = 0
-        For Each row As DataGridViewRow In DataGridView1.Rows
-            If row Is Nothing OrElse row.IsNewRow OrElse row.Cells.Count <= 5 Then Continue For
-            Dim mode As String = If(row.Cells(5).Value, String.Empty).ToString().Trim().ToUpperInvariant()
-            Select Case mode
-                Case "ZIP", "ZIP_FOLDER"
-                    zipCount += 1
-                Case "COPY"
-                    copyCount += 1
-                Case "WATCH"
-                    watchCount += 1
-            End Select
-        Next
-        dashboardZipValue.Text = zipCount.ToString("00")
-        dashboardCopyValue.Text = copyCount.ToString("00")
-        dashboardWatchValue.Text = watchCount.ToString("00")
+    Private Async Sub RefreshDashboardCounts()
+        If dashboardZipValue Is Nothing OrElse Not IsHandleCreated OrElse IsDisposed OrElse Disposing Then Return
+        dashboardCountRefreshPending = True
+        If dashboardCountRefreshRunning Then Return
+
+        dashboardCountRefreshRunning = True
+        Try
+            Do
+                dashboardCountRefreshPending = False
+                Dim jobs As New List(Of DashboardBackupInventory.Job)()
+                For Each row As DataGridViewRow In DataGridView1.Rows
+                    If row.IsNewRow OrElse row.Cells.Count <= 5 Then Continue For
+                    Dim mode As String = GetCellString(row, 5).Trim().ToUpperInvariant()
+                    Dim isFolder As Boolean = mode = "ZIP_FOLDER"
+                    If isFolder OrElse mode.Length = 0 Then mode = "ZIP"
+                    Dim targetFolder As String = GetCellValueOrTag(row, 3)
+                    Dim sourcePath As String = GetCellValueOrTag(row, 2)
+                    If String.IsNullOrWhiteSpace(targetFolder) OrElse
+                        (mode <> "WATCH" AndAlso String.IsNullOrWhiteSpace(sourcePath)) Then Continue For
+                    If mode <> "ZIP" AndAlso mode <> "COPY" AndAlso mode <> "WATCH" Then Continue For
+                    jobs.Add(New DashboardBackupInventory.Job With {
+                        .Mode = mode,
+                        .SourcePath = sourcePath,
+                        .TargetFolder = targetFolder,
+                        .IsFolder = isFolder
+                    })
+                Next
+
+                Dim totals As DashboardBackupInventory.Totals = Await Task.Run(Function() DashboardBackupInventory.CountFiles(jobs))
+                If IsDisposed OrElse Disposing Then Return
+                If Not dashboardCountRefreshPending Then
+                    SetDashboardCount(dashboardZipValue, totals.ZipCount, totals.UnavailableModes.Contains("ZIP"))
+                    SetDashboardCount(dashboardCopyValue, totals.CopyCount, totals.UnavailableModes.Contains("COPY"))
+                    SetDashboardCount(dashboardWatchValue, totals.WatchCount, totals.UnavailableModes.Contains("WATCH"))
+                End If
+            Loop While dashboardCountRefreshPending
+        Finally
+            dashboardCountRefreshRunning = False
+        End Try
+    End Sub
+
+    Private Shared Sub SetDashboardCount(label As Label, count As Integer, incomplete As Boolean)
+        label.Text = If(incomplete AndAlso count = 0, "—", count.ToString("00") & If(incomplete, "+", String.Empty))
     End Sub
 
     Private Sub ApplyMainWindowLayout()
@@ -3019,6 +3129,10 @@ Public Class Form1
                 ButtonMinimize.SetBounds(topButtonRight - topButtonWidth, S(10), topButtonWidth, S(24))
                 ButtonMinimize.BringToFront()
             End If
+            Dim flagWidth As Integer = S(62)
+            Dim englishLeft As Integer = topButtonRight - topButtonWidth - S(8) - flagWidth
+            ButtonEnglish.SetBounds(englishLeft, S(10), flagWidth, S(24))
+            ButtonGerman.SetBounds(englishLeft - S(6) - flagWidth, S(10), flagWidth, S(24))
 
             ' Statusmeldungen links unter dem Anwendungstitel anzeigen.
             ' Rechts bleibt der Bereich fuer Passwort, Logout und Sitzungsanzeige frei.
@@ -3053,25 +3167,23 @@ Public Class Form1
             ProgressBarTime.BringToFront()
             If ButtonLogout IsNot Nothing AndAlso ButtonLogout.Visible Then ButtonLogout.BringToFront()
 
-            Dim buttons As Button() = {ButtonHelp, ButtonLogbook, ButtonBackupFolder,
-                                        ButtonRestore, ButtonConfiguration, Button2}
+            Dim buttons As Button() = {ButtonPlcChanges, ButtonRestore, ButtonBackupFolder,
+                                        Button2, ButtonConfiguration, ButtonLogbook, ButtonHelp}
             Dim gap As Integer = S(8)
             Dim left As Integer = S(24)
             Dim right As Integer = S(24)
-            Dim buttonWidth As Integer = (w - left - right - gap * (buttons.Length - 1)) \ buttons.Length
-            buttonWidth = Math.Max(S(82), buttonWidth)
+            Dim availableWidth As Integer = w - left - right - gap * (buttons.Length - 1)
+            Dim plcWidth As Integer = Math.Max(S(158), availableWidth \ 5)
+            Dim buttonWidth As Integer = (availableWidth - plcWidth) \ (buttons.Length - 1)
+            Dim buttonLeft As Integer = left
             For i As Integer = 0 To buttons.Length - 1
-                buttons(i).SetBounds(left + i * (buttonWidth + gap), S(136), buttonWidth, S(42))
+                Dim width As Integer = If(i = 0, plcWidth, If(i = buttons.Length - 1, w - right - buttonLeft, buttonWidth))
+                buttons(i).SetBounds(buttonLeft, S(136), width, S(42))
                 buttons(i).BringToFront()
+                buttonLeft += width + gap
             Next
-            ButtonConfiguration.Text = "Configuration"
-            Button2.Text = "Projects"
             Button1.Visible = False
             Button1.Enabled = False
-            Button3.Text = "Add project"
-            Button4.Text = "Delete"
-            Button5.Text = "Save changes"
-            ButtonOKDelete.Text = "Confirm"
 
             Dim cardGap As Integer = S(14)
             Dim cardLeft As Integer = S(22)
@@ -3119,7 +3231,6 @@ Public Class Form1
             LabelInfoBar.AutoEllipsis = False
             ' Die Footer-Controls sind ansichtsspezifisch und werden nicht
             ' zwischen Dashboard und Projektverwaltung verschoben.
-            RefreshDashboardCounts()
         Finally
             Me.ResumeLayout(False)
             applyingMainLayout = False
@@ -3565,8 +3676,18 @@ Public Class Form1
                                                 DateTime.Now.ToString("yyyyMMdd_HHmmss") &
                                                 ".zip")
 
+                                    ' Vorhandene Sicherungen niemals ueberschreiben. Bei mehreren
+                                    ' Sicherungen derselben Quelle innerhalb einer Sekunde wird
+                                    ' ein eindeutiger Zusatz an den Dateinamen angehaengt.
                                     If File.Exists(zipFileName) Then
-                                        File.Delete(zipFileName)
+                                        Dim originalZipName As String = Path.GetFileNameWithoutExtension(zipFileName)
+                                        Dim collisionIndex As Integer = 1
+                                        Do While File.Exists(zipFileName)
+                                            zipFileName = Path.Combine(
+                                                zipTargetFolder,
+                                                originalZipName & "_" & collisionIndex.ToString("00") & ".zip")
+                                            collisionIndex += 1
+                                        Loop
                                     End If
 
                                     ' Zustand vor der ZIP-Sicherung merken
@@ -3619,6 +3740,29 @@ Public Class Form1
                                             System.Text.Encoding.UTF8)
 
                                     End If
+
+                                    Try
+                                        Dim plcComparison As PlcChangeComparison =
+                                            PlcChangeIntelligence.RegisterSuccessfulBackup(
+                                                projectName,
+                                                zipSourceFolder,
+                                                zipFileName,
+                                                zipTargetFolder)
+                                        If plcComparison IsNot Nothing Then
+                                            Dim mailEntry As PlcDailyMailEntry = PlcDailyMailEntry.Capture(plcComparison)
+                                            If mailEntry IsNot Nothing Then plcDailyMailEntries.Add(mailEntry)
+                                            WriteLog("PLC Change Intelligence | " & projectName &
+                                                     " | " & plcComparison.ModifiedCount.ToString() & " geändert | " &
+                                                     plcComparison.AddedCount.ToString() & " neu | " &
+                                                     plcComparison.DeletedCount.ToString() & " gelöscht | " & zipFileName)
+                                            OpenPlcChangeIntelligence(plcComparison)
+                                        End If
+                                    Catch plcEx As Exception
+                                        ' Die bereits erfolgreich erstellte ZIP-Sicherung bleibt gueltig,
+                                        ' auch wenn die separate Vergleichsanalyse fehlschlaegt.
+                                        WriteLog("PLC Change Intelligence Analysefehler | " & projectName & " | " & plcEx.Message)
+                                        ShowInfo("PLC comparison error: " & plcEx.Message, Color.OrangeRed)
+                                    End Try
 
                                     ShowInfo(
                             " Folder zipped: " & zipFileName,
@@ -3853,7 +3997,7 @@ Public Class Form1
             Timer1.Stop()
             ProgressBarTime.Value = 0
             LabelTime.ForeColor = Color.FromArgb(255, 138, 128)
-            LabelTime.Text = "ACCESS EXPIRED"
+            SetAccessStatus("ZUGRIFF ABGELAUFEN", "ACCESS EXPIRED")
             LabelTime.Visible = True
 
             ' Buttons sperren
@@ -3905,7 +4049,7 @@ Public Class Form1
             ProgressBarTime.Maximum = 20 * 60  ' 1200 Sekunden
             ProgressBarTime.Value = 0
             Timer1.Stop()
-            LabelTime.Text = "PASSWORD PROTECTION: OFF"
+            SetAccessStatus("PASSWORTSCHUTZ: AUS", "PASSWORD PROTECTION: OFF")
             LabelTime.Visible = True
             ' Buttons wieder aktivieren
             Button1.Enabled = True
@@ -4026,6 +4170,7 @@ Public Class Form1
         If zipProjects.Count = 0 AndAlso
             copyProjects.Count = 0 AndAlso
             watchProjects.Count = 0 AndAlso
+            plcDailyMailEntries.Count = 0 AndAlso
             zipErrors.Count = 0 AndAlso
             copyErrors.Count = 0 AndAlso
             watchErrors.Count = 0 Then
@@ -4069,12 +4214,11 @@ Public Class Form1
 
             mail.Subject = "Backupüberwachung | Täglicher Sicherungsbericht | " & machineName
 
-            ' Nur das Design wird erneuert; die Tagesmail-Bedingungen und Listen bleiben erhalten.
             mail.IsBodyHtml = True
             mail.BodyEncoding = System.Text.Encoding.UTF8
             mail.SubjectEncoding = System.Text.Encoding.UTF8
             mail.Body = DailyMailLayout.Render(machineName, zipProjects, copyProjects, watchProjects,
-                                               zipErrors, copyErrors, watchErrors, DateTime.Now)
+                                               zipErrors, copyErrors, watchErrors, DateTime.Now, plcDailyMailEntries)
 
             ' Logs Ordner
             Dim logFolder As String = Path.Combine(Application.StartupPath, "Logs")
@@ -4103,6 +4247,7 @@ Public Class Form1
             zipProjects.Clear()
             copyProjects.Clear()
             watchProjects.Clear()
+            plcDailyMailEntries.Clear()
             zipErrors.Clear()
             copyErrors.Clear()
             watchErrors.Clear()
@@ -4112,23 +4257,99 @@ Public Class Form1
         Catch ex As Exception
 
             ShowInfo(" Mail error: " & ex.Message, Color.Red)
-            ' Keine Änderungen vorhanden -> keine Mail erforderlich
-            If zipProjects.Count = 0 AndAlso
-               copyProjects.Count = 0 AndAlso
-                 watchProjects.Count = 0 AndAlso
-                 zipErrors.Count = 0 AndAlso
-                 copyErrors.Count = 0 AndAlso
-                 watchErrors.Count = 0 Then
-
-                Return True
-
-            End If
+            Return False
 
         End Try
 
     End Function
 
 
+
+    Private Sub ButtonPlcChanges_Click(sender As Object, e As EventArgs)
+        OpenPlcChangeIntelligence()
+    End Sub
+
+    Private Function GetPlcChangeBackupTargets() As List(Of String)
+        Dim targets As New List(Of String)()
+        For Each row As DataGridViewRow In DataGridView1.Rows
+            If row Is Nothing OrElse row.IsNewRow OrElse row.Cells.Count <= 5 Then Continue For
+            Dim mode As String = GetCellString(row, 5).Trim().ToUpperInvariant()
+            If mode <> "ZIP" AndAlso mode <> "ZIP_FOLDER" Then Continue For
+            Dim target As String = GetCellValueOrTag(row, 3)
+            If Not String.IsNullOrWhiteSpace(target) AndAlso Not targets.Contains(target, StringComparer.OrdinalIgnoreCase) Then
+                targets.Add(target)
+            End If
+        Next
+        Return targets
+    End Function
+
+    Private Sub IndexConfiguredPlcBackups()
+        For Each row As DataGridViewRow In DataGridView1.Rows
+            If row Is Nothing OrElse row.IsNewRow OrElse row.Cells.Count <= 5 Then Continue For
+            Dim mode As String = GetCellString(row, 5).Trim().ToUpperInvariant()
+            If mode <> "ZIP" AndAlso mode <> "ZIP_FOLDER" Then Continue For
+
+            Dim projectName As String = GetCellString(row, 1).Trim()
+            Dim configuredPath As String = GetCellValueOrTag(row, 2)
+            Dim targetFolder As String = GetCellValueOrTag(row, 3)
+            Dim sourceFolder As String = String.Empty
+            If Directory.Exists(configuredPath) Then
+                sourceFolder = configuredPath
+            ElseIf File.Exists(configuredPath) Then
+                sourceFolder = Path.GetDirectoryName(configuredPath)
+            End If
+
+            If String.IsNullOrWhiteSpace(projectName) OrElse
+               String.IsNullOrWhiteSpace(sourceFolder) OrElse
+               String.IsNullOrWhiteSpace(targetFolder) Then Continue For
+
+            Try
+                Dim imported As Integer = PlcChangeIntelligence.ImportHistoricalBackups(
+                    projectName, sourceFolder, targetFolder)
+                If imported > 0 Then
+                    WriteLog("PLC Change Intelligence | " & imported.ToString() &
+                             " ältere Sicherungen indexiert | " & projectName)
+                End If
+            Catch ex As Exception
+                WriteLog("PLC Change Intelligence Historienindex fehlgeschlagen | " & projectName & " | " & ex.Message)
+            End Try
+        Next
+    End Sub
+
+    Private Sub OpenPlcChangeIntelligence(Optional automaticComparison As PlcChangeComparison = Nothing)
+        Try
+            If automaticComparison Is Nothing AndAlso Not plcHistoryIndexed Then
+                IndexConfiguredPlcBackups()
+                plcHistoryIndexed = True
+                If changeIntelligenceForm IsNot Nothing AndAlso Not changeIntelligenceForm.IsDisposed Then
+                    changeIntelligenceForm.RefreshSnapshots()
+                End If
+            End If
+
+            If changeIntelligenceForm Is Nothing OrElse changeIntelligenceForm.IsDisposed Then
+                changeIntelligenceForm = New FrmPlcChangeIntelligence(GetPlcChangeBackupTargets())
+                AddHandler changeIntelligenceForm.FormClosed,
+                    Sub(sender As Object, e As FormClosedEventArgs)
+                        changeIntelligenceForm = Nothing
+                    End Sub
+            Else
+                changeIntelligenceForm.RefreshSnapshots()
+            End If
+
+            If automaticComparison IsNot Nothing Then
+                changeIntelligenceForm.ShowAutomaticResult(automaticComparison)
+            End If
+
+            If Not changeIntelligenceForm.Visible Then
+                changeIntelligenceForm.Show()
+            End If
+            changeIntelligenceForm.BringToFront()
+            changeIntelligenceForm.Activate()
+        Catch ex As Exception
+            WriteLog("PLC Change Intelligence konnte nicht geöffnet werden: " & ex.Message)
+            ShowInfo("PLC Change Intelligence: " & ex.Message, Color.OrangeRed)
+        End Try
+    End Sub
 
     Private Sub ButtonConfiguration_Click(sender As Object, e As EventArgs) Handles ButtonConfiguration.Click
         If Not accessGranted Then
@@ -4566,6 +4787,7 @@ Public Class Form1
                               " CSV saved: " &
                               Path.GetFileName(e.FullPath),
                               Color.Green)
+                          RefreshDashboardCounts()
 
                       End Sub)
 
@@ -4782,6 +5004,7 @@ Public Class Form1
             WriteLog("WATCH-Nachsicherung fehlgeschlagen: " & ex.Message)
         Finally
             watchRecoveryRunning = False
+            If Not IsDisposed Then RefreshDashboardCounts()
         End Try
     End Sub
 

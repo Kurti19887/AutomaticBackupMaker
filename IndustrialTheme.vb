@@ -1,4 +1,4 @@
-﻿Imports System.Drawing
+Imports System.Drawing
 Imports System.Windows.Forms
 Imports System.Reflection
 Imports System.IO
@@ -124,7 +124,61 @@ Public NotInheritable Class IndustrialTheme
         Next
     End Sub
 
-    Private Shared Sub Primary(b As Button)
+    Friend Shared Function CreateLanguageButton(code As String, languageName As String, english As Boolean, onSelect As Action(Of String)) As Button
+        Dim flag As Bitmap = CreateLanguageFlag(english)
+        Dim button As New Button With {
+            .Name = "ButtonLanguage" & code,
+            .Text = code,
+            .AccessibleName = languageName,
+            .Image = flag,
+            .TextImageRelation = TextImageRelation.ImageBeforeText,
+            .FlatStyle = FlatStyle.Flat,
+            .Font = New Font("Segoe UI", 8.0F, FontStyle.Bold),
+            .Cursor = Cursors.Hand,
+            .UseVisualStyleBackColor = False
+        }
+        AddHandler button.Click, Sub() onSelect(code)
+        AddHandler button.Disposed, Sub() flag.Dispose()
+        Return button
+    End Function
+
+    Private Shared Function CreateLanguageFlag(english As Boolean) As Bitmap
+        Dim flag As New Bitmap(24, 15)
+        Using drawing As Graphics = Graphics.FromImage(flag)
+            If english Then
+                drawing.Clear(Color.FromArgb(1, 33, 105))
+                Using outline As New Pen(Color.White, 4), stripe As New Pen(Color.FromArgb(200, 16, 46), 2)
+                    drawing.DrawLine(outline, 0, 0, 24, 15)
+                    drawing.DrawLine(outline, 0, 15, 24, 0)
+                    drawing.DrawLine(stripe, 0, 1, 24, 16)
+                    drawing.DrawLine(stripe, 0, 16, 24, 1)
+                End Using
+                drawing.FillRectangle(Brushes.White, 8, 0, 8, 15)
+                drawing.FillRectangle(Brushes.White, 0, 4, 24, 7)
+                Using red As New SolidBrush(Color.FromArgb(200, 16, 46))
+                    drawing.FillRectangle(red, 10, 0, 4, 15)
+                    drawing.FillRectangle(red, 0, 6, 24, 3)
+                End Using
+            Else
+                drawing.FillRectangle(Brushes.Black, 0, 0, 24, 5)
+                Using red As New SolidBrush(Color.FromArgb(221, 0, 0)), gold As New SolidBrush(Color.FromArgb(255, 206, 0))
+                    drawing.FillRectangle(red, 0, 5, 24, 5)
+                    drawing.FillRectangle(gold, 0, 10, 24, 5)
+                End Using
+            End If
+        End Using
+        Return flag
+    End Function
+
+    Friend Shared Sub StyleLanguageButton(button As Button, active As Boolean, english As Boolean)
+        button.BackColor = If(active, Color.White, Blue)
+        button.ForeColor = If(active, Navy, Color.White)
+        button.FlatAppearance.BorderColor = If(active, Color.White, Muted)
+        button.FlatAppearance.MouseOverBackColor = If(active, Canvas, BlueHover)
+        button.AccessibleDescription = If(active, If(english, "Active language", "Aktive Sprache"), String.Empty)
+    End Sub
+
+    Friend Shared Sub Primary(b As Button)
         b.BackColor = Blue
         b.ForeColor = Paper
         b.FlatStyle = FlatStyle.Flat
@@ -327,12 +381,6 @@ Public NotInheritable Class IndustrialTheme
         f.MinimumSize = New Size(836, 450)
         f.BackColor = Canvas
         f.Button1.Text = "Minimize"
-        f.Button2.Text = "Projects"
-        f.Button5.Text = "Save changes"
-        f.ButtonBackupFolder.Text = "Backup folder"
-        f.ButtonLogbook.Text = "Logbook"
-        f.ButtonHelp.Text = "Help"
-        f.ButtonRestore.Text = "Restore"
         Dim navButtons As Button() = {f.ButtonHelp, f.ButtonLogbook, f.ButtonBackupFolder,
                                       f.ButtonRestore, f.Button2, f.Button1}
         For Each b As Button In navButtons
@@ -341,12 +389,10 @@ Public NotInheritable Class IndustrialTheme
             b.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
         Next
         Primary(f.Button3)
-        f.Button3.Text = "Add project"
         f.Button4.BackColor = Danger
         f.Button4.ForeColor = Paper
         f.Button4.FlatAppearance.BorderColor = Danger
         f.Button4.FlatAppearance.MouseOverBackColor = Color.FromArgb(153, 43, 43)
-        f.Button5.Text = "Save changes"
         f.Button5.BackColor = Success
         f.Button5.ForeColor = Paper
         f.Button5.FlatAppearance.BorderColor = Success
@@ -388,7 +434,6 @@ Public NotInheritable Class IndustrialTheme
         f.ButtonLoadBackups.SetBounds(460, 222, 180, 30)
         f.DataGridViewBackups.SetBounds(24, 258, w - 48, 78)
         f.GroupBoxRestoreTarget.SetBounds(24, 342, w - 48, 66)
-        f.GroupBoxRestoreTarget.Text = "Wiederherstellungsziel"
         f.RadioButtonOriginal.SetBounds(10, 18, 235, 22)
         f.RadioButtonCustom.SetBounds(255, 18, 290, 22)
         f.TextBoxRestorePath.SetBounds(10, 42, Math.Max(200, f.GroupBoxRestoreTarget.Width - 155), 22)

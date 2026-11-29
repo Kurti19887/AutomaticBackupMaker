@@ -1,4 +1,22 @@
-﻿## Version 5.5.58.0 – Tray-only Hauptfenster und Versionsanzeige (29.11.2026)
+﻿## Version 5.5.59.0 – PLC Change Intelligence (29.11.2026)
+
+- Neues Modul „PLC Change Intelligence“ mit eigenem Einstieg in der Hauptnavigation.
+- Nach jeder erfolgreich geprüften TwinCAT-2-Projektsicherung mit `.pro`- oder `.EXP`-Dateien wird automatisch ein Vergleich zur unmittelbar vorherigen erfolgreichen Sicherung desselben Projekts gestartet.
+- Die erste erkannte Sicherung wird als Referenzbasis registriert; es wird noch kein Änderungsbericht vorgetäuscht.
+- Alle ZIP-Dateien bleiben unverändert. Vergleichs-Metadaten werden separat im versteckten Unterordner `.PLCChangeIntelligence` des Sicherungsziels abgelegt.
+- Alle Archivdateien werden über SHA-256 verglichen; neue, geänderte und gelöschte Dateien werden getrennt ausgewiesen.
+- `.EXP`-Dateien erhalten einen zeilenweisen Textvergleich mit hinzugefügten und entfernten Zeilen. Sehr große Exporte werden speicherschonend über geänderte Bereiche zusammengefasst.
+- `.pro`-Dateien werden als Binärdateien per SHA-256 auf Änderungen geprüft; eine nicht unterstützte Dekodierung der Binärstruktur findet nicht statt.
+- Bereits vorhandene TwinCAT-Projekt-ZIPs werden beim Öffnen des Moduls erstmals indexiert und stehen danach ebenfalls für historische Vergleiche zur Verfügung.
+- Historische Vergleiche zwischen zwei frei auswählbaren Sicherungen desselben Projekts sind im Modul möglich.
+- Vorhandene ZIP-Sicherungen werden bei einem Dateinamenkonflikt nicht mehr gelöscht oder überschrieben; ein eindeutiger Zusatz wird vergeben.
+- Die verbliebenen temporären Git-Synchronisationstestdateien `GIT_TEST.txt` und `BITTE_ENTFERNEN.txt` wurden aus dem Projekt entfernt.
+- Fehler der Vergleichsanalyse machen eine bereits erfolgreich erstellte und geprüfte ZIP-Sicherung nicht nachträglich ungültig.
+- AssemblyVersion und AssemblyFileVersion der Anwendung und des Setup-Builders auf 5.5.59.0 erhöht.
+- Geänderte Dateien: `Form1.vb`, `PlcChangeIntelligence.vb`, `FrmPlcChangeIntelligence.vb`, `AutomaticBackupMaker.vbproj`, beide `AssemblyInfo.vb`-Dateien, `AENDERUNGSPROTOKOLL.md`; temporäre Dateien `GIT_TEST.txt` und `BITTE_ENTFERNEN.txt` gelöscht.
+- Prüfstatus: Quelltext-/Projektstruktur, Versionsangaben, XML/RESX und ZIP-Paket werden geprüft; Windows-Build und Laufzeittest müssen in Visual Studio auf Windows erfolgen.
+
+## Version 5.5.58.0 – Tray-only Hauptfenster und Versionsanzeige (29.11.2026)
 
 - Hauptfenster bleibt dauerhaft aus der Windows-Taskleiste ausgeblendet, auch wenn es über „Show“, bei einer erneuten Programminstanz oder zur Passworteingabe geöffnet wird.
 - Tray-Symbol bleibt der zentrale Zugriffspunkt; Anzeigen, Minimieren und Passwortdialoge erzeugen keinen Taskleisteneintrag.

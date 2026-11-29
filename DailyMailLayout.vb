@@ -1,17 +1,19 @@
 ﻿Imports System
 Imports System.Collections.Generic
+Imports System.Linq
 Imports System.Net
 Imports System.Text
 
-' Darstellung בלבד: die bestehende DailyMail-Versand-/Triggerlogik bleibt unveraendert.
 Friend NotInheritable Class DailyMailLayout
+    Private Const MaximumPlcDetailsPerBackup As Integer = 12
     Private Sub New()
     End Sub
 
     Public Shared Function Render(machineName As String,
                                   zipProjects As List(Of String), copyProjects As List(Of String), watchProjects As List(Of String),
                                   zipErrors As List(Of String), copyErrors As List(Of String), watchErrors As List(Of String),
-                                  generatedAt As DateTime) As String
+                                  generatedAt As DateTime,
+                                  Optional plcChanges As IReadOnlyList(Of PlcDailyMailEntry) = Nothing) As String
         Dim backupCount As Integer = zipProjects.Count + copyProjects.Count + watchProjects.Count
         Dim errorCount As Integer = zipErrors.Count + copyErrors.Count + watchErrors.Count
         Dim ok As Boolean = (errorCount = 0)
@@ -45,6 +47,7 @@ Friend NotInheritable Class DailyMailLayout
         Section(sb, "ZIP-Backups", zipProjects, False)
         Section(sb, "COPY-Backups", copyProjects, False)
         Section(sb, "WATCH-Backups", watchProjects, False)
+        PlcSection(sb, plcChanges)
         sb.Append("<div style='font-size:18px;font-weight:bold;padding:18px 0 12px;'>Fehlerübersicht</div>")
         Section(sb, "ZIP-Fehler", zipErrors, True)
         Section(sb, "COPY-Fehler", copyErrors, True)
@@ -55,6 +58,60 @@ Friend NotInheritable Class DailyMailLayout
         sb.Append("AUTOMATISCHER TAGESBERICHT &nbsp;·&nbsp; Backupüberwachung &nbsp;·&nbsp; Keine Antwort erforderlich")
         sb.Append("</td></tr></table></td></tr></table></body></html>")
         Return sb.ToString()
+    End Function
+
+    Private Shared Sub PlcSection(sb As StringBuilder, entries As IReadOnlyList(Of PlcDailyMailEntry))
+        sb.Append("<div style='font-size:18px;font-weight:bold;padding:24px 0 12px;'>PLC Change Intelligence</div>")
+        If entries Is Nothing OrElse entries.Count = 0 Then
+            sb.Append("<div style='padding:12px 13px;background:#f8fafc;color:#64748b;font-size:13px;'>Keine PLC-Änderungen für diesen Bericht erfasst.</div>")
+            Return
+        End If
+
+        For Each entry As PlcDailyMailEntry In entries.OrderBy(Function(item) item.ProjectName, StringComparer.OrdinalIgnoreCase).
+                                                        ThenByDescending(Function(item) item.BackupTime)
+            sb.Append("<table role='presentation' cellpadding='0' cellspacing='0' width='100%' style='border-collapse:collapse;margin-bottom:12px;border:1px solid #e2e8f0;'>")
+            sb.Append("<tr><td style='padding:10px 13px;background:#eff6ff;color:#1f2e43;font-weight:bold;'>")
+            sb.Append(E(entry.ProjectName)).Append(" &nbsp;|&nbsp; ").Append(E(entry.BackupTime.ToString("dd.MM.yyyy HH:mm:ss"))).Append("</td></tr>")
+            sb.Append("<tr><td style='padding:10px 13px;color:#475569;font-size:13px;'>")
+            If entry.IsBaseline Then
+                sb.Append("Erste PLC-Sicherung als Referenz erfasst.</td></tr>")
+            Else
+                sb.Append("Dateien: ").Append(entry.ModifiedCount).Append(" geändert · ").Append(entry.AddedCount).
+                    Append(" neu · ").Append(entry.DeletedCount).Append(" entfernt</td></tr>")
+                For Each change As PlcReportChange In entry.Changes.Take(MaximumPlcDetailsPerBackup)
+                    sb.Append("<tr><td style='padding:7px 13px;border-top:1px solid #edf0f4;font-size:13px;overflow-wrap:anywhere;'>")
+                    sb.Append(E(PlcChangeLabel(change.Kind))).Append(" <strong>").Append(E(change.Name)).Append("</strong></td></tr>")
+                Next
+                If entry.Changes.Count > MaximumPlcDetailsPerBackup Then
+                    sb.Append("<tr><td style='padding:8px 13px;color:#64748b;font-size:13px;'>Weitere Änderungen: ").
+                        Append(entry.Changes.Count - MaximumPlcDetailsPerBackup).Append("</td></tr>")
+                End If
+            End If
+            sb.Append("</table>")
+        Next
+    End Sub
+
+    Private Shared Function PlcChangeLabel(kind As PlcReportChangeKind) As String
+        Select Case kind
+            Case PlcReportChangeKind.BlockAdded
+                Return "Baustein hinzugefügt:"
+            Case PlcReportChangeKind.BlockRemoved
+                Return "Baustein entfernt:"
+            Case PlcReportChangeKind.StructureAdded
+                Return "Struktur hinzugefügt:"
+            Case PlcReportChangeKind.StructureRemoved
+                Return "Struktur entfernt:"
+            Case PlcReportChangeKind.VariableAdded
+                Return "Variable hinzugefügt:"
+            Case PlcReportChangeKind.VariableRemoved
+                Return "Variable entfernt:"
+            Case PlcReportChangeKind.VariableTypeChanged
+                Return "Variablentyp geändert:"
+            Case PlcReportChangeKind.StructureChanged
+                Return "Struktur geändert:"
+            Case Else
+                Return "Baustein geändert:"
+        End Select
     End Function
 
     ' Separater Testbericht: verwendet nur die bestehenden Zaehler aus der Konfiguration.
@@ -133,4 +190,35 @@ Friend NotInheritable Class DailyMailLayout
         End If
         sb.Append("</table>")
     End Sub
+End Class
+
+Friend NotInheritable Class PlcDailyMailEntry
+    Public ReadOnly Property ProjectName As String
+    Public ReadOnly Property BackupTime As DateTime
+    Public ReadOnly Property IsBaseline As Boolean
+    Public ReadOnly Property ModifiedCount As Integer
+    Public ReadOnly Property AddedCount As Integer
+    Public ReadOnly Property DeletedCount As Integer
+    Public ReadOnly Property Changes As IReadOnlyList(Of PlcReportChange)
+
+    Private Sub New(comparison As PlcChangeComparison)
+        ProjectName = comparison.ProjectName
+        BackupTime = comparison.CurrentSnapshot.CreatedAt
+        IsBaseline = comparison.IsBaseline
+        ModifiedCount = comparison.ModifiedCount
+        AddedCount = comparison.AddedCount
+        DeletedCount = comparison.DeletedCount
+        Changes = comparison.Changes.Where(Function(change) change.ReportChanges IsNot Nothing).
+            SelectMany(Function(change) change.ReportChanges).
+            GroupBy(Function(change) CInt(change.Kind).ToString() & "|" & change.Name, StringComparer.OrdinalIgnoreCase).
+            Select(Function(group) group.First()).
+            OrderBy(Function(change) change.Kind).
+            ThenBy(Function(change) change.Name, StringComparer.OrdinalIgnoreCase).ToList()
+    End Sub
+
+    Public Shared Function Capture(comparison As PlcChangeComparison) As PlcDailyMailEntry
+        If comparison Is Nothing OrElse comparison.CurrentSnapshot Is Nothing OrElse
+           (Not comparison.IsBaseline AndAlso comparison.Changes.Count = 0) Then Return Nothing
+        Return New PlcDailyMailEntry(comparison)
+    End Function
 End Class

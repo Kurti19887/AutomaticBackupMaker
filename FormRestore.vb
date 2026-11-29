@@ -6,6 +6,10 @@
 
     Private _restoreAktiv As Boolean = False
     Private prepared As Boolean = False
+    Private english As Boolean
+    Private ReadOnly selectLanguage As Action(Of String)
+    Private germanFlag As Button
+    Private englishFlag As Button
 
     Public ReadOnly Property RestoreAktiv As Boolean
         Get
@@ -17,6 +21,8 @@
         If prepared OrElse Me.IsDisposed Then Return
         Me.ClientSize = targetSize
         IndustrialTheme.ApplyRestore(Me)
+        AddLanguageButtons()
+        ApplyLanguagePreference()
         DataGridViewBackups.AutoGenerateColumns = False
         Me.CreateControl()
         DataGridViewBackups.CreateControl()
@@ -37,6 +43,57 @@
         AktualisiereRestoreZiel()
     End Sub
 
+    Private Sub AddLanguageButtons()
+        If selectLanguage Is Nothing Then Return
+        Dim navigation As Control = Controls("SecondaryNavigation")
+        Dim right As Integer = navigation.Controls("SecondaryBackButton").Left - 8
+        germanFlag = IndustrialTheme.CreateLanguageButton("DE", "Deutsch", False, selectLanguage)
+        englishFlag = IndustrialTheme.CreateLanguageButton("EN", "English", True, selectLanguage)
+        englishFlag.SetBounds(right - 62, 17, 62, 24)
+        germanFlag.SetBounds(englishFlag.Left - 68, 17, 62, 24)
+        For Each button As Button In {germanFlag, englishFlag}
+            button.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+            navigation.Controls.Add(button)
+            button.BringToFront()
+        Next
+    End Sub
+
+    Friend Sub ApplyLanguagePreference()
+        english = String.Equals(My.Settings.PlcChangeLanguage, "EN", StringComparison.OrdinalIgnoreCase)
+        Text = "Automatic Backup Maker - " & RestoreTitle()
+        LabelProject.Text = Localize("Projekt auswählen:", "Select project:")
+        ButtonLoadBackups.Text = Localize("Sicherungen anzeigen", "Show backups")
+        ColumnBackupDate.HeaderText = Localize("Datum / Uhrzeit", "Date / time")
+        ColumnBackupName.HeaderText = Localize("Sicherungsdatei", "Backup file")
+        ColumnBackupSize.HeaderText = Localize("Größe", "Size")
+        GroupBoxRestoreTarget.Text = Localize("Wiederherstellungsziel", "Restore destination")
+        RadioButtonOriginal.Text = Localize("Im Originalordner wiederherstellen", "Restore to the original folder")
+        RadioButtonCustom.Text = Localize("In einem separaten Ordner wiederherstellen", "Restore to a separate folder")
+        ButtonBrowseRestore.Text = Localize("Durchsuchen...", "Browse...")
+        ButtonStartRestore.Text = RestoreTitle()
+        ButtonCloseRestore.Text = Localize("Schließen", "Close")
+
+        Dim navigation As Control = Controls("SecondaryNavigation")
+        If navigation IsNot Nothing Then
+            navigation.Controls("SecondaryPageTitle").Text = Localize("WIEDERHERSTELLUNG", "RESTORE")
+            navigation.Controls("SecondaryBackButton").Text = Localize("ZURÜCK ZUR ÜBERSICHT", "BACK TO OVERVIEW")
+            Controls("SecondaryHeader").Controls("SecondaryHeaderSubtitle").Text =
+                Localize("WIEDERHERSTELLUNG  |  SICHERUNGSVERWALTUNG", "RESTORE  |  BACKUP MANAGEMENT SYSTEM")
+        End If
+        If germanFlag IsNot Nothing Then
+            IndustrialTheme.StyleLanguageButton(germanFlag, Not english, english)
+            IndustrialTheme.StyleLanguageButton(englishFlag, english, english)
+        End If
+    End Sub
+
+    Private Function Localize(german As String, englishText As String) As String
+        Return If(english, englishText, german)
+    End Function
+
+    Private Function RestoreTitle() As String
+        Return Localize("Wiederherstellen", "Restore")
+    End Function
+
     Private Sub ButtonBrowseRestore_Click(
                      sender As Object,
                     e As EventArgs
@@ -44,8 +101,7 @@
 
         Using dialog As New FolderBrowserDialog()
 
-            dialog.Description =
-            "Ordner für die Wiederherstellung auswählen"
+            dialog.Description = Localize("Ordner für die Wiederherstellung auswählen", "Select a folder for the restore")
 
             If dialog.ShowDialog() = DialogResult.OK Then
                 TextBoxRestorePath.Text = dialog.SelectedPath
@@ -79,11 +135,12 @@
 
     Private ReadOnly _backupGrid As DataGridView
 
-    Public Sub New(backupGrid As DataGridView)
+    Public Sub New(backupGrid As DataGridView, Optional onSelectLanguage As Action(Of String) = Nothing)
 
         InitializeComponent()
 
         _backupGrid = backupGrid
+        selectLanguage = onSelectLanguage
 
     End Sub
 
@@ -164,8 +221,8 @@
            Not IO.Directory.Exists(backupOrdner) Then
 
             MessageBox.Show(
-                "Der Sicherungsordner wurde nicht gefunden.",
-                "Wiederherstellung",
+                Localize("Der Sicherungsordner wurde nicht gefunden.", "The backup folder could not be found."),
+                RestoreTitle(),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning)
 
@@ -175,7 +232,7 @@
         Dim quellPfad As String = ErmittleProjektQuellpfad()
 
         If String.IsNullOrWhiteSpace(quellPfad) Then
-            MessageBox.Show("Kein Projektpfad vorhanden.")
+            MessageBox.Show(Localize("Kein Projektpfad vorhanden.", "No project path is configured."))
             Exit Sub
         End If
 
@@ -340,8 +397,8 @@
         If Not IO.File.Exists(dateiPfad) Then
 
             MessageBox.Show(
-            "Die ausgewählte Sicherungsdatei wurde nicht gefunden.",
-            "Wiederherstellung",
+            Localize("Die ausgewählte Sicherungsdatei wurde nicht gefunden.", "The selected backup file could not be found."),
+            RestoreTitle(),
             MessageBoxButtons.OK,
             MessageBoxIcon.Warning)
 
@@ -444,8 +501,8 @@
 
         If hauptForm Is Nothing Then
             MessageBox.Show(
-            "Das Hauptfenster wurde nicht gefunden.",
-            "Wiederherstellung",
+            Localize("Das Hauptfenster wurde nicht gefunden.", "The main window could not be found."),
+            RestoreTitle(),
             MessageBoxButtons.OK,
             MessageBoxIcon.Error)
             Return
@@ -472,8 +529,8 @@
            Not IO.File.Exists(sicherungsDatei) Then
 
                 MessageBox.Show(
-                "Bitte eine gültige Sicherung auswählen.",
-                "Wiederherstellung",
+                Localize("Bitte eine gültige Sicherung auswählen.", "Select a valid backup."),
+                RestoreTitle(),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning)
                 Return
@@ -487,8 +544,8 @@
 
                 Case Else
                     MessageBox.Show(
-                    "Dieser Sicherungsmodus wird nicht unterstützt.",
-                    "Wiederherstellung",
+                    Localize("Dieser Sicherungsmodus wird nicht unterstützt.", "This backup mode is not supported."),
+                    RestoreTitle(),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning)
                     Return
@@ -507,8 +564,8 @@
                 If String.IsNullOrWhiteSpace(zielPfad) Then
 
                     MessageBox.Show(
-                    "Bitte einen Zielordner auswählen.",
-                    "Wiederherstellung",
+                    Localize("Bitte einen Zielordner auswählen.", "Select a destination folder."),
+                    RestoreTitle(),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning)
                     Return
@@ -522,9 +579,9 @@
 
                 Dim antwort As DialogResult =
                 MessageBox.Show(
-                    "Soll die ausgewählte Sicherung in " &
-                    "einen separaten Ordner wiederhergestellt werden?",
-                    "Wiederherstellung",
+                    Localize("Soll die ausgewählte Sicherung in einen separaten Ordner wiederhergestellt werden?",
+                             "Restore the selected backup to a separate folder?"),
+                    RestoreTitle(),
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question)
 
@@ -597,8 +654,8 @@
             Else
 
                 MessageBox.Show(
-                "Bitte einen Wiederherstellungsort auswählen.",
-                "Wiederherstellung",
+                Localize("Bitte einen Wiederherstellungsort auswählen.", "Select a restore destination."),
+                RestoreTitle(),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning)
                 Return
@@ -606,18 +663,18 @@
             End If
 
             MessageBox.Show(
-            "Die Wiederherstellung wurde erfolgreich abgeschlossen.",
-            "Wiederherstellung",
+            Localize("Die Wiederherstellung wurde erfolgreich abgeschlossen.", "The restore completed successfully."),
+            RestoreTitle(),
             MessageBoxButtons.OK,
             MessageBoxIcon.Information)
 
         Catch ex As Exception
 
             MessageBox.Show(
-            "Fehler bei der Wiederherstellung:" &
+            Localize("Fehler bei der Wiederherstellung:", "Restore failed:") &
             Environment.NewLine &
             ex.Message,
-            "Wiederherstellung",
+            RestoreTitle(),
             MessageBoxButtons.OK,
             MessageBoxIcon.Error)
 
@@ -989,18 +1046,17 @@
                 Try
 
                     MessageBox.Show(
-                    "Die ZIP-Wiederherstellung ist fehlgeschlagen." &
+                    Localize("Die ZIP-Wiederherstellung ist fehlgeschlagen.", "The ZIP restore failed.") &
                     Environment.NewLine &
                     Environment.NewLine &
-                    "Ein möglicherweise unvollständiger " &
-                    "Wiederherstellungsordner bleibt erhalten:" &
+                    Localize("Ein möglicherweise unvollständiger Wiederherstellungsordner bleibt erhalten:",
+                             "The restore folder was kept and may be incomplete:") &
                     Environment.NewLine &
                     restoreOrdner &
                     Environment.NewLine &
                     Environment.NewLine &
-                    "Bitte den Ordner vor einer manuellen " &
-                    "Löschung überprüfen.",
-                    "Wiederherstellung - Prüfung erforderlich",
+                    Localize("Bitte den Ordner vor einer manuellen Löschung überprüfen.", "Check the folder before deleting it."),
+                    Localize("Wiederherstellung - Prüfung erforderlich", "Restore - review required"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning)
 
@@ -1028,13 +1084,12 @@
                 Catch loeschFehler As Exception
 
                     MessageBox.Show(
-                "Die temporäre ZIP-Arbeitskopie konnte " &
-                "nicht gelöscht werden:" &
+                Localize("Die temporäre ZIP-Arbeitskopie konnte nicht gelöscht werden:", "The temporary ZIP copy could not be deleted:") &
                 Environment.NewLine &
                 tempZipDatei &
                 Environment.NewLine &
                 loeschFehler.Message,
-                "Wiederherstellung",
+                RestoreTitle(),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning)
 
@@ -1305,18 +1360,17 @@
                 Try
 
                     MessageBox.Show(
-            "Die COPY-Wiederherstellung ist fehlgeschlagen." &
+            Localize("Die COPY-Wiederherstellung ist fehlgeschlagen.", "The COPY restore failed.") &
             Environment.NewLine &
             Environment.NewLine &
-            "Ein möglicherweise unvollständiger " &
-            "Wiederherstellungsordner bleibt erhalten:" &
+            Localize("Ein möglicherweise unvollständiger Wiederherstellungsordner bleibt erhalten:",
+                     "The restore folder was kept and may be incomplete:") &
             Environment.NewLine &
             restoreOrdner &
             Environment.NewLine &
             Environment.NewLine &
-            "Bitte den Ordner vor einer manuellen " &
-            "Löschung überprüfen.",
-            "Wiederherstellung - Prüfung erforderlich",
+            Localize("Bitte den Ordner vor einer manuellen Löschung überprüfen.", "Check the folder before deleting it."),
+            Localize("Wiederherstellung - Prüfung erforderlich", "Restore - review required"),
             MessageBoxButtons.OK,
             MessageBoxIcon.Warning)
 
@@ -1343,8 +1397,8 @@
 
         If String.IsNullOrWhiteSpace(originalPfad) Then
             MessageBox.Show(
-                "Der ursprüngliche Projektpfad ist nicht bekannt.",
-                "Wiederherstellung",
+                Localize("Der ursprüngliche Projektpfad ist nicht bekannt.", "The original project path is unknown."),
+                RestoreTitle(),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning)
 
@@ -1352,18 +1406,18 @@
         End If
 
         Dim antwort As DialogResult = MessageBox.Show(
-            "ACHTUNG: Wiederherstellung am Originalspeicherort!" &
+            Localize("ACHTUNG: Wiederherstellung am Originalspeicherort!", "WARNING: Restoring to the original location!") &
             Environment.NewLine & Environment.NewLine &
-            "Originalpfad:" & Environment.NewLine &
+            Localize("Originalpfad:", "Original path:") & Environment.NewLine &
             originalPfad &
             Environment.NewLine & Environment.NewLine &
-            "Bestehende Dateien könnten überschrieben werden." &
+            Localize("Bestehende Dateien könnten überschrieben werden.", "Existing files may be overwritten.") &
             Environment.NewLine &
-            "Eine laufende Anlage oder SPS könnte dadurch " &
-            "beeinträchtigt werden." &
+            Localize("Eine laufende Anlage oder SPS könnte dadurch beeinträchtigt werden.",
+                     "This could affect running equipment or a PLC.") &
             Environment.NewLine & Environment.NewLine &
-            "Möchtest du fortfahren?",
-            "Original-Wiederherstellung bestätigen",
+            Localize("Möchtest du fortfahren?", "Do you want to continue?"),
+            Localize("Original-Wiederherstellung bestätigen", "Confirm restore to the original location"),
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2)
@@ -1887,13 +1941,12 @@
         Catch ex As Exception
 
             MessageBox.Show(
-                "Der temporäre Wiederherstellungsordner konnte " &
-                "nicht gelöscht werden:" &
+                Localize("Der temporäre Wiederherstellungsordner konnte nicht gelöscht werden:", "The temporary restore folder could not be deleted:") &
                 Environment.NewLine &
                 tempOrdner &
                 Environment.NewLine &
                 ex.Message,
-                "Hinweis zur Wiederherstellung",
+                Localize("Hinweis zur Wiederherstellung", "Restore notice"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning)
 
@@ -2207,12 +2260,12 @@
                 tempDatei & " - " & loeschFehler.Message)
 
                     MessageBox.Show(
-                "Die temporäre Rücksicherungsdatei konnte nicht gelöscht werden:" &
+                Localize("Die temporäre Rücksicherungsdatei konnte nicht gelöscht werden:", "The temporary restore file could not be deleted:") &
                 Environment.NewLine &
                 tempDatei &
                 Environment.NewLine &
                 loeschFehler.Message,
-                "Wiederherstellung - Bereinigung fehlgeschlagen",
+                Localize("Wiederherstellung - Bereinigung fehlgeschlagen", "Restore - cleanup failed"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning)
 
@@ -2362,13 +2415,12 @@
                         Catch loeschFehler As Exception
 
                             MessageBox.Show(
-                            "Die temporäre Wiederherstellungsdatei konnte " &
-                            "nicht gelöscht werden:" &
+                            Localize("Die temporäre Wiederherstellungsdatei konnte nicht gelöscht werden:", "The temporary restore file could not be deleted:") &
                             Environment.NewLine &
                             tempDatei &
                             Environment.NewLine &
                             loeschFehler.Message,
-                               "Wiederherstellung",
+                               RestoreTitle(),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning)
 
