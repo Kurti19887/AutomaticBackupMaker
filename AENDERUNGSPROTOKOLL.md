@@ -1,4 +1,9 @@
-﻿## Version 5.5.61.0 – Update-Abbruch beim Beenden behoben (29.11.2026)
+﻿## Version 5.5.62.0 – PLC-Vergleich ohne Fensteröffnung (29.11.2026)
+
+- Automatische PLC-Vergleiche erfassen Änderungen für Historie und Daily Mail, ohne das Vergleichsfenster zu öffnen oder einen geöffneten Vergleich zu überschreiben.
+- PLC Change Intelligence wird über die Schaltfläche in der Hauptmaske geöffnet.
+
+## Version 5.5.61.0 – Update-Abbruch beim Beenden behoben (29.11.2026)
 
 - Das Hauptfenster gibt die Unterfenster nach dem Schließvorgang frei. Dadurch bleibt die Fensterliste während des Beendens für das Update unverändert.
 - Updatefehler werden mit der betroffenen Phase und dem vollständigen Fehlertext protokolliert.

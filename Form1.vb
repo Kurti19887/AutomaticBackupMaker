@@ -3760,7 +3760,6 @@ Public Class Form1
                                                      " | " & plcComparison.ModifiedCount.ToString() & " geändert | " &
                                                      plcComparison.AddedCount.ToString() & " neu | " &
                                                      plcComparison.DeletedCount.ToString() & " gelöscht | " & zipFileName)
-                                            OpenPlcChangeIntelligence(plcComparison)
                                         End If
                                     Catch plcEx As Exception
                                         ' Die bereits erfolgreich erstellte ZIP-Sicherung bleibt gueltig,
@@ -4280,14 +4279,11 @@ Public Class Form1
         Next
     End Sub
 
-    Private Sub OpenPlcChangeIntelligence(Optional automaticComparison As PlcChangeComparison = Nothing)
+    Private Sub OpenPlcChangeIntelligence()
         Try
-            If automaticComparison Is Nothing AndAlso Not plcHistoryIndexed Then
+            If Not plcHistoryIndexed Then
                 IndexConfiguredPlcBackups()
                 plcHistoryIndexed = True
-                If changeIntelligenceForm IsNot Nothing AndAlso Not changeIntelligenceForm.IsDisposed Then
-                    changeIntelligenceForm.RefreshSnapshots()
-                End If
             End If
 
             If changeIntelligenceForm Is Nothing OrElse changeIntelligenceForm.IsDisposed Then
@@ -4298,10 +4294,6 @@ Public Class Form1
                     End Sub
             Else
                 changeIntelligenceForm.RefreshSnapshots()
-            End If
-
-            If automaticComparison IsNot Nothing Then
-                changeIntelligenceForm.ShowAutomaticResult(automaticComparison)
             End If
 
             If Not changeIntelligenceForm.Visible Then
