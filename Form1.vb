@@ -4863,21 +4863,22 @@ Public Class Form1
             Return
         End If
 
-        ' Gecachte Unterseiten erst beim echten Programmende freigeben.
+        ' FormClosing can run while Application.Exit is enumerating its open forms.
         maskPreloadTimer.Stop()
-        Try
-            If configForm IsNot Nothing AndAlso Not configForm.IsDisposed Then configForm.Dispose()
-            If helpForm IsNot Nothing AndAlso Not helpForm.IsDisposed Then helpForm.Dispose()
-            If logbookForm IsNot Nothing AndAlso Not logbookForm.IsDisposed Then logbookForm.Dispose()
-            If restoreForm IsNot Nothing AndAlso Not restoreForm.IsDisposed Then restoreForm.Dispose()
-        Catch
-        End Try
-
-        ' Tray-Symbol beim Beenden entfernen
         ntpCheckTimer.Stop()
         cameraMonitorTimer.Stop()
         NotifyIcon1.Visible = False
 
+    End Sub
+
+    Private Sub Form1_Disposed(sender As Object, e As EventArgs) Handles MyBase.Disposed
+        For Each window As Form In New Form() {configForm, helpForm, logbookForm, restoreForm, changeIntelligenceForm}
+            If window IsNot Nothing AndAlso Not window.IsDisposed Then window.Dispose()
+        Next
+    End Sub
+
+    Friend Sub LogUpdateFailure(stage As String, failure As Exception)
+        WriteLog("Updatefehler (" & stage & "): " & failure.ToString())
     End Sub
 
     Private Sub LadeUpdateUnterbrechung()

@@ -1,4 +1,9 @@
-﻿## Version 5.5.60.0 – Daily-Mail-Terminfix (29.11.2026)
+﻿## Version 5.5.61.0 – Update-Abbruch beim Beenden behoben (29.11.2026)
+
+- Das Hauptfenster gibt die Unterfenster nach dem Schließvorgang frei. Dadurch bleibt die Fensterliste während des Beendens für das Update unverändert.
+- Updatefehler werden mit der betroffenen Phase und dem vollständigen Fehlertext protokolliert.
+
+## Version 5.5.60.0 – Daily-Mail-Terminfix (29.11.2026)
 
 - Die Daily Mail prüft die Versandzeit unabhängig vom Backup-Intervall. Ohne Ereignisse wartet der Bericht auf die nächste Sicherung oder Fehlermeldung.
 - Nach einem Versandfehler erfolgt ein neuer Versuch nach fünf Minuten. Der Versand verwendet den vollständigen konfigurierten Verteiler.

@@ -1363,6 +1363,7 @@ Public Class Configuration
         If Not ButtonCheckUpdate.Enabled Then Exit Sub
         ButtonCheckUpdate.Enabled = False
         Dim updateGestartet As Boolean = False
+        Dim mainForm As Form1 = TryCast(Me.Owner, Form1)
 
         Try
             Dim setupPath As String = TextBoxUpdatePath.Text.Trim()
@@ -1390,7 +1391,6 @@ Public Class Configuration
                 "Automatic Backup Maker - Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
             If result <> DialogResult.Yes Then Exit Sub
 
-            Dim mainForm As Form1 = TryCast(Me.Owner, Form1)
             If mainForm Is Nothing Then
                 MessageBox.Show("Das Hauptprogramm wurde nicht gefunden.", "Updatefehler", MessageBoxButtons.OK, MessageBoxIcon.Error)
                 Exit Sub
@@ -1410,6 +1410,7 @@ Public Class Configuration
             Try
                 UpdateManager.StartSetupPackageUpdate(setupPath, Application.ExecutablePath, System.Diagnostics.Process.GetCurrentProcess().Id)
             Catch updateStartEx As Exception
+                mainForm.LogUpdateFailure("Setup-Start", updateStartEx)
                 mainForm.UpdateAbbrechen()
                 updateGestartet = False
                 MessageBox.Show("Das einheitliche Setup konnte nicht gestartet werden:" & vbCrLf & vbCrLf & updateStartEx.Message,
@@ -1422,8 +1423,10 @@ Public Class Configuration
             Application.Exit()
 
         Catch ex As Exception
-            Dim mainFormOnError As Form1 = Application.OpenForms.OfType(Of Form1)().FirstOrDefault()
-            If updateGestartet AndAlso mainFormOnError IsNot Nothing Then mainFormOnError.UpdateAbbrechen()
+            If mainForm IsNot Nothing AndAlso Not mainForm.IsDisposed Then
+                mainForm.LogUpdateFailure("Update-Ablauf", ex)
+                If updateGestartet Then mainForm.UpdateAbbrechen()
+            End If
             MessageBox.Show("Fehler bei der Updateprüfung:" & vbCrLf & ex.Message,
                             "Updatefehler", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Finally
