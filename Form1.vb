@@ -112,6 +112,7 @@ Public Class Form1
     Private accessStatusGerman As String
     Private accessStatusEnglish As String
     Private dailyTimer As New Timer()
+    Private ReadOnly dailyMailSchedule As New DailyMailSchedule()
     Private outputString As String
     Private stunde, minute, sekunde As Integer
     Private zipProjects As New List(Of String)
@@ -122,7 +123,6 @@ Public Class Form1
     Private copyErrors As New List(Of String)
     Private watchErrors As New List(Of String)
     Private failedProjectsToday As New List(Of String)
-    Private lastMailDate As Date = Date.MinValue
     Private test As Boolean = False
     Private activeWatchers As New List(Of FileSystemWatcher)
 
@@ -320,6 +320,11 @@ Public Class Form1
         EnsureHelpFileExists()
         ' Timer starten
         SetupDailyTimer()
+        If Not IstTestmodus Then
+            Dim mailTimer As New Timer(components) With {.Interval = 30000}
+            AddHandler mailTimer.Tick, AddressOf DailyMailTimer_Tick
+            mailTimer.Start()
+        End If
         ntpCheckTimer.Start()
         NtpCheckAsync()
 
@@ -3884,44 +3889,8 @@ Public Class Form1
                 End If
             Next
 
-            ' Timer für morgen erneut planen
+            ' Den nächsten Backup-Prüflauf einplanen.
             SetupDailyTimer()
-
-            ' Mail Enabled prüfen
-            Dim mailEnabled As Boolean = Convert.ToBoolean(ReadSetting(5))
-
-            ' Tägliche Mail nur senden wenn aktiviert
-            If mailEnabled Then
-
-                ' DailyMail Versandzeit aus settings.csv lesen (Index 16)
-                Dim mailZeit As TimeSpan
-
-                If Not TimeSpan.TryParseExact(
-                        ReadSetting(16).Trim(),
-                            "hh\:mm",
-                         System.Globalization.CultureInfo.InvariantCulture,
-                        mailZeit) Then
-
-                    mailZeit = New TimeSpan(6, 0, 0)
-
-                End If
-
-                ' DailyMail ab der eingestellten Uhrzeit senden
-                If DateTime.Now.TimeOfDay >= mailZeit Then
-
-
-                    ' Nur einmal pro Tag erfolgreich versenden
-                    If lastMailDate.Date <> DateTime.Now.Date Then
-
-                        If SendDailyMail() Then
-                            lastMailDate = DateTime.Now.Date
-                        End If
-
-                    End If
-
-                End If
-
-            End If
 
         Finally
             System.Threading.Interlocked.Decrement(aktiveBackups)
@@ -4161,85 +4130,80 @@ Public Class Form1
 
 
 
+    Private Sub DailyMailTimer_Tick(sender As Object, e As EventArgs)
+        If IstTestmodus OrElse IsDisposed OrElse Disposing OrElse updateVorbereitet <> 0 OrElse _restoreAktiv Then Return
+        Try
+            If Not ReadBoolSetting(5, False) Then Return
+            Dim hasEvents As Boolean =
+                zipProjects.Count > 0 OrElse copyProjects.Count > 0 OrElse watchProjects.Count > 0 OrElse
+                plcDailyMailEntries.Count > 0 OrElse zipErrors.Count > 0 OrElse copyErrors.Count > 0 OrElse watchErrors.Count > 0
+            dailyMailSchedule.CheckDue(DateTime.Now, ReadSetting(16), hasEvents, AddressOf SendDailyMail, AddressOf WriteLog)
+        Catch ex As Exception
+            WriteLog("Daily mail scheduling error: " & ex.Message)
+        End Try
+    End Sub
+
     Private Function SendDailyMail() As Boolean
 
         ' Im Testmodus keine E-Mails versenden
         If IstTestmodus Then Return False
 
-        ' No changes or errors -> no daily mail
-        If zipProjects.Count = 0 AndAlso
-            copyProjects.Count = 0 AndAlso
-            watchProjects.Count = 0 AndAlso
-            plcDailyMailEntries.Count = 0 AndAlso
-            zipErrors.Count = 0 AndAlso
-            copyErrors.Count = 0 AndAlso
-            watchErrors.Count = 0 Then
-
-            WriteLog("Daily mail skipped: No changes or errors.")
-            Return True
-
-        End If
-
         Try
-
-            'Return True
 
             Dim smtpServer As String = ReadSetting(6)
 
             Dim smtpPort As Integer = Convert.ToInt32(ReadSetting(7))
 
-            Dim smtp As New SmtpClient(smtpServer, smtpPort)
+            Using smtp As New SmtpClient(smtpServer, smtpPort), mail As New MailMessage()
 
-            smtp.EnableSsl = False
-            smtp.UseDefaultCredentials = False
+                smtp.EnableSsl = False
+                smtp.UseDefaultCredentials = False
 
-            Dim mail As New MailMessage()
+                Dim machineName As String =
+                If(String.IsNullOrWhiteSpace(ReadSetting(0)),
+                    Environment.MachineName,
+                     ReadSetting(0))
 
-            Dim machineName As String =
-            If(String.IsNullOrWhiteSpace(ReadSetting(0)),
-                Environment.MachineName,
-                 ReadSetting(0))
+                mail.From = New MailAddress($"noreply-{machineName.ToLower()}@mubea.com")
 
-            mail.From = New MailAddress($"noreply-{machineName.ToLower()}@mubea.com")
-
-            For i As Integer = 8 To 12
-
-                Dim mailAddress As String = ReadSetting(i)
-
-                If mailAddress <> "" Then
+                Dim recipientSetting As String = ReadSetting(19)
+                If String.IsNullOrWhiteSpace(recipientSetting) Then
+                    recipientSetting = String.Join(";", Enumerable.Range(8, 5).Select(Function(index) ReadSetting(index)))
+                End If
+                For Each mailAddress As String In Configuration.ParseMailRecipients(recipientSetting)
                     mail.To.Add(mailAddress)
+                Next
+                If mail.To.Count = 0 Then Throw New InvalidOperationException("Für die Daily Mail sind keine Empfänger eingetragen.")
+
+                mail.Subject = "Backupüberwachung | Täglicher Sicherungsbericht | " & machineName
+
+                mail.IsBodyHtml = True
+                mail.BodyEncoding = System.Text.Encoding.UTF8
+                mail.SubjectEncoding = System.Text.Encoding.UTF8
+                mail.Body = DailyMailLayout.Render(machineName, zipProjects, copyProjects, watchProjects,
+                                                   zipErrors, copyErrors, watchErrors, DateTime.Now, plcDailyMailEntries)
+
+                ' Logs Ordner
+                Dim logFolder As String = Path.Combine(Application.StartupPath, "Logs")
+
+                ' Heutige Datei
+                Dim todayLog As String = Path.Combine(logFolder, "log_" & DateTime.Now.ToString("yyyyMMdd") & ".txt")
+
+                ' Gestrige Datei
+                Dim yesterdayLog As String = Path.Combine(logFolder, "log_" & DateTime.Now.AddDays(-1).ToString("yyyyMMdd") & ".txt")
+
+                ' Heutiges Log anhängen
+                If File.Exists(todayLog) Then
+                    mail.Attachments.Add(New Attachment(todayLog))
                 End If
 
-            Next
+                ' Gestriges Log anhängen
+                If File.Exists(yesterdayLog) Then
+                    mail.Attachments.Add(New Attachment(yesterdayLog))
+                End If
 
-            mail.Subject = "Backupüberwachung | Täglicher Sicherungsbericht | " & machineName
-
-            mail.IsBodyHtml = True
-            mail.BodyEncoding = System.Text.Encoding.UTF8
-            mail.SubjectEncoding = System.Text.Encoding.UTF8
-            mail.Body = DailyMailLayout.Render(machineName, zipProjects, copyProjects, watchProjects,
-                                               zipErrors, copyErrors, watchErrors, DateTime.Now, plcDailyMailEntries)
-
-            ' Logs Ordner
-            Dim logFolder As String = Path.Combine(Application.StartupPath, "Logs")
-
-            ' Heutige Datei
-            Dim todayLog As String = Path.Combine(logFolder, "log_" & DateTime.Now.ToString("yyyyMMdd") & ".txt")
-
-            ' Gestrige Datei
-            Dim yesterdayLog As String = Path.Combine(logFolder, "log_" & DateTime.Now.AddDays(-1).ToString("yyyyMMdd") & ".txt")
-
-            ' Heutiges Log anhängen
-            If File.Exists(todayLog) Then
-                mail.Attachments.Add(New Attachment(todayLog))
-            End If
-
-            ' Gestriges Log anhängen
-            If File.Exists(yesterdayLog) Then
-                mail.Attachments.Add(New Attachment(yesterdayLog))
-            End If
-
-            smtp.Send(mail)
+                smtp.Send(mail)
+            End Using
 
             ShowInfo(" Daily mail sent", Color.Green)
 
@@ -4777,11 +4741,10 @@ Public Class Form1
                 " | " &
                 DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
 
-            If Not watchProjects.Contains(projectInfo) Then
-                watchProjects.Add(projectInfo)
-            End If
-
             Me.Invoke(Sub()
+                          If Not watchProjects.Contains(projectInfo) Then
+                              watchProjects.Add(projectInfo)
+                          End If
 
                           ShowInfo(
                               " CSV saved: " &
@@ -4800,10 +4763,8 @@ Public Class Form1
                 " | " &
                 ex.Message
 
-            watchErrors.Add(errorText)
-
-
             Me.Invoke(Sub()
+                          watchErrors.Add(errorText)
 
                           ShowInfo(
                               " WATCH Error: " &

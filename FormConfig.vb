@@ -1204,10 +1204,14 @@ Public Class Configuration
     End Sub
 
     Private Function GetMailRecipients() As List(Of String)
-        Dim recipients As New List(Of String)
         Dim raw As String = If(dailyMailRecipientsBox IsNot Nothing,
                                dailyMailRecipientsBox.Text,
                                String.Join(";", New String() {TextBoxMail1.Text, TextBoxMail2.Text, TextBoxMail3.Text, TextBoxMail4.Text, TextBoxMail5.Text}))
+        Return ParseMailRecipients(raw)
+    End Function
+
+    Friend Shared Function ParseMailRecipients(raw As String) As List(Of String)
+        Dim recipients As New List(Of String)
         For Each address As String In raw.Split(New Char() {";"c, ","c, ControlChars.Cr, ControlChars.Lf}, StringSplitOptions.RemoveEmptyEntries)
             Dim cleaned As String = address.Trim()
             If cleaned <> "" AndAlso Not recipients.Contains(cleaned, StringComparer.OrdinalIgnoreCase) Then

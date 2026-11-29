@@ -84,6 +84,7 @@
     <Compile Include="CameraAdsConnection.vb" />
     <Compile Include="CameraAlarmMonitor.vb" />
     <Compile Include="DailyMailLayout.vb" />
+    <Compile Include="DailyMailSchedule.vb" />
     <Compile Include="DashboardBackupInventory.vb" />
     <Compile Include="Form1.vb">
       <SubType>Form</SubType>
